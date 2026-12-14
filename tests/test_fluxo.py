@@ -23,6 +23,11 @@ CRA;HORIZONTE SECURITIZADORA S.A.;CRA0260099Z;10;1.000,00;10.000,00;8,10;Registr
 DEB;ALVORADA ENERGIA S.A.;ALVR18;30;968,30;29.049,00;6,45;Negociação - Tela;15:10:00;12/12/2026;N5;;12/12/2026;Cancelado
 """
 
+CVM160 = """Numero_Requerimento;Data_Encerramento;Status_Requerimento;Valor_Mobiliario;CNPJ_Emissor;Nome_Emissor;Nome_Lider;Emissao;Valor_Total_Registrado;Descricao_lastro;Identificacao_devedores_coobrigados;Titulo_incentivado
+2001;2026-11-20;Encerrado;Certificados de Recebíveis do Agronegócio;99.888.777/0001-66;HORIZONTE SECURITIZADORA S.A.;Banco X;12;250.000.000,00;CPR-F;Devedora: CERRADO AGRO S.A., inscrita no CNPJ sob o nº 12.345.678/0001-90. Avalista: Fulano;S
+2002;2026-11-21;Encerrado;Certificados de Recebíveis Imobiliários;99.888.777/0001-66;HORIZONTE SECURITIZADORA S.A.;Banco X;13;80.000.000,00;CCI;Pulverizado;N
+"""
+
 MAPA = """codigo_if;tipo;veiculo;devedor;cnpj_devedor;grupo;lastro;fonte
 CRA0260012K;CRA;Horizonte Securitizadora S.A.;Cerrado Agro S.A.;12.345.678/0001-90;Grupo Cerrado;CDCA;termo
 """
@@ -47,8 +52,13 @@ def test_fluxo(con, tmp_path, monkeypatch):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr("oferta_distribuicao.csv", CVM.encode("latin-1"))
+        z.writestr("oferta_resolucao_160.csv", CVM160.encode("latin-1"))
     for nome, df in cvm_ofertas.ler_zip(buf.getvalue()).items():
-        cvm_ofertas.gravar(con, cvm_ofertas.padronizar(df, nome)[0])
+        cvm_ofertas.gravar(con, cvm_ofertas.padronizar(df, nome)[0], nome)
+    for nome, df in cvm_ofertas.ler_zip(buf.getvalue()).items():   # 2ª carga não duplica
+        cvm_ofertas.gravar(con, cvm_ofertas.padronizar(df, nome)[0], nome)
+    total = con.execute("SELECT COUNT(*) AS n FROM ofertas").fetchone()
+    assert (total["n"] if con.pg else total[0]) == 5
 
     (tmp_path / "b3").mkdir()
     (tmp_path / "b3" / "negocios_20261212.csv").write_text(B3, encoding="latin-1")
@@ -63,7 +73,9 @@ def test_fluxo(con, tmp_path, monkeypatch):
     assert cods["CRA0260012K"]["veiculo"].startswith("Horizonte")
     assert cods["CRA0260012K"]["ultimo_negocio"]["taxa"] == 7.70  # mais recente primeiro
     assert cods["CRAG13"]["ultimo_negocio"]["pu"] == 998.70
-    assert [o["tipo"] for o in r["ofertas_cvm"]] == ["DEB"]     # a oferta do CRA está em nome da securitizadora
+    of = {o["tipo"]: o for o in r["ofertas_cvm"]}
+    assert set(of) == {"DEB", "CRA"}                             # CRA entra pelo devedor informado na CVM
+    assert of["CRA"]["cnpj_devedor"] == "12345678000190" and of["CRA"]["emissor"].startswith("HORIZONTE")
 
     s = consulta.empresa(con, "Horizonte Securitizadora")
     assert s["aviso"] and s["aviso"]["devedores"][0]["devedor"] == "Cerrado Agro S.A."

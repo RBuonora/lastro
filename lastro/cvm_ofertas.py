@@ -12,7 +12,9 @@ import pandas as pd
 import requests
 
 from .db import conectar, upsert
-from .util import achar_col, ler_texto, norm_nome, num_br, sniff_sep, so_digitos
+import hashlib
+
+from .util import achar_col, ler_texto, norm_nome, num_br, parse_devedor, sniff_sep, so_digitos
 
 URL = "https://dados.cvm.gov.br/dados/OFERTA/DISTRIB/DADOS/oferta_distribuicao.zip"
 ARQS = ("oferta_distribuicao.csv", "oferta_resolucao_160.csv")
@@ -45,37 +47,68 @@ def ler_zip(conteudo: bytes):
 
 def padronizar(df, arquivo):
     c = df.columns
+    op = lambda *p: achar_col(c, *p, obrigatorio=False)
     col = dict(
-        id=achar_col(c, r"numero_requerimento", r"numero_processo", r"^id", r"protocolo"),
-        tipo=achar_col(c, r"valor_mobiliario", r"tipo_ativo", r"^ativo", r"tipo_.*(titulo|valor)"),
-        cnpj=achar_col(c, r"cnpj_emissor", r"cnpj.*emissor", r"^cnpj"),
-        nome=achar_col(c, r"nome_emissor", r"emissor$", r"denom.*emissor", r"razao_social"),
-        serie=achar_col(c, r"serie", obrigatorio=False),
-        data=achar_col(c, r"data_encerramento", r"data_registro", r"data_.*(oferta|inicio|requerimento)", r"^data", obrigatorio=False),
-        vol=achar_col(c, r"valor_total", r"volume", r"valor_.*(registrado|ofertado|emissao)", obrigatorio=False),
-        dev=achar_col(c, r"nome.*devedor", r"devedor", r"cedente", obrigatorio=False),
-        cdev=achar_col(c, r"cnpj.*devedor", r"cnpj.*cedente", obrigatorio=False),
-        st=achar_col(c, r"status", r"situacao", obrigatorio=False),
+        proc=op(r"^numero_requerimento$", r"^numero_processo$"),
+        reg=op(r"numero_registro_oferta", r"^numero_processo$"),
+        tipo=achar_col(c, r"^valor_mobiliario$", r"^tipo_ativo$", r"valor_mobiliario", r"tipo_ativo"),
+        cnpj=achar_col(c, r"^cnpj_emissor$", r"cnpj.*emissor"),
+        nome=achar_col(c, r"^nome_emissor$", r"emissor$"),
+        emissao=op(r"^emissao$"),
+        serie=op(r"^serie$"),
+        data=op(r"^data_encerramento", r"^data_registro", r"^data_inicio"),
+        venc=op(r"^data_vencimento$"),
+        vol=op(r"^valor_total_registrado$", r"^valor_total$", r"valor_total"),
+        idx=op(r"^atualizacao_monetaria$"),
+        juros=op(r"^juros$"),
+        especie=op(r"^especie_ativo$"),
+        gar=op(r"descricao_garantias"),
+        lastro=op(r"descricao_lastro"),
+        inc=op(r"incentiv"),
+        lider=op(r"^nome_lider$"),
+        dev=op(r"identificacao_devedores", r"devedor"),
+        cdev=op(r"cnpj.*devedor"),
+        st=op(r"^status", r"situacao"),
     )
-    g = lambda k: df[col[k]] if col[k] else pd.Series([None] * len(df), index=df.index)
+    g = lambda k: df[col[k]] if col[k] else pd.Series([""] * len(df), index=df.index)
+    chave = (arquivo[:6] + "|" + g("proc") + "|" + g("reg") + "|" + g("emissao") + "|" + g("serie") + "|" + g("tipo")
+             + "|" + g("cnpj") + "|" + df.index.astype(str))
+    parsed = g("dev").map(parse_devedor)
+    dev_nome = parsed.map(lambda x: x[0])
+    vazio = lambda s: s.where(s.astype(str).str.strip() != "", None)
     out = pd.DataFrame(dict(
-        id=arquivo[:6] + ":" + g("id").astype(str),
+        id=chave.map(lambda k: hashlib.md5(k.encode()).hexdigest()[:20]),
         arquivo=arquivo,
         tipo=g("tipo").map(tipo_padrao),
         cnpj_emissor=g("cnpj").map(so_digitos),
         emissor=g("nome"),
         emissor_n=g("nome").map(norm_nome),
-        serie=g("serie"),
-        data=g("data"),
+        emissao=vazio(g("emissao")),
+        serie=vazio(g("serie")),
+        data=vazio(g("data")),
+        vencimento=vazio(g("venc")),
         volume=g("vol").map(num_br),
-        devedor=g("dev"),
-        cnpj_devedor=g("cdev").map(lambda v: so_digitos(v) or None),
-        status=g("st"),
+        indexador=vazio(g("idx")),
+        juros=vazio(g("juros")),
+        especie=vazio(g("especie")),
+        garantias=vazio(g("gar")).map(lambda v: v[:1000] if isinstance(v, str) else v),
+        lastro=vazio(g("lastro")).map(lambda v: v[:500] if isinstance(v, str) else v),
+        incentivada=vazio(g("inc")),
+        lider=vazio(g("lider")),
+        devedor_texto=vazio(g("dev")).map(lambda v: v[:1000] if isinstance(v, str) else v),
+        devedor=dev_nome,
+        devedor_n=dev_nome.map(lambda v: norm_nome(v) if v else None),
+        cnpj_devedor=[so_digitos(a) or b for a, b in zip(g("cdev"), parsed.map(lambda x: x[1]))],
+        devedor_tipo=parsed.map(lambda x: x[2]),
+        status=vazio(g("st")),
     ))
+    out["cnpj_devedor"] = out.cnpj_devedor.map(lambda v: v or None)
     return out.drop_duplicates("id"), col
 
 
-def gravar(con, df):
+def gravar(con, df, arquivo=None):
+    if arquivo:  # o CSV da CVM é um retrato completo: troca tudo daquele arquivo
+        con.execute("DELETE FROM ofertas WHERE arquivo = ? OR arquivo IS NULL", (arquivo,))
     upsert(con, "ofertas", list(df.columns), df.astype(object).where(df.notna(), None).itertuples(index=False, name=None))
 
 
@@ -88,12 +121,13 @@ def rodar(conteudo=None, so_colunas=False):
     if not frames:
         raise RuntimeError("ZIP sem os CSVs esperados — confira o layout no dicionário da CVM.")
     con = conectar() if not so_colunas else None
+    con.execute("DELETE FROM ofertas WHERE arquivo NOT IN (?, ?) OR arquivo IS NULL", ARQS) if con else None
     for nome, df in frames.items():
         if so_colunas:
             print(nome, "→", list(df.columns))
             continue
         pad, mapa = padronizar(df, nome)
-        gravar(con, pad)
+        gravar(con, pad, nome)
         print(f"{nome}: {len(pad)} ofertas | colunas usadas: { {k: v for k, v in mapa.items() if v} }")
 
 

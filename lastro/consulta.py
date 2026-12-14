@@ -36,6 +36,8 @@ def buscar(con, q, limite=10):
     like = f"%{qn}%"
     for r in con.execute("SELECT DISTINCT devedor, cnpj_devedor FROM mapa_risco WHERE devedor_n LIKE ? OR (CAST(? AS TEXT)<>'' AND cnpj_devedor=?)", (like, qd, qd)):
         add(dict(tipo="empresa", chave=r["devedor"], cnpj=r["cnpj_devedor"]))
+    for r in con.execute("SELECT DISTINCT devedor, cnpj_devedor FROM ofertas WHERE tipo IN ('CRI','CRA') AND (devedor_n LIKE ? OR (CAST(? AS TEXT)<>'' AND cnpj_devedor=?)) LIMIT 20", (like, qd, qd)):
+        add(dict(tipo="empresa", chave=r["devedor"], cnpj=r["cnpj_devedor"], via="devedor CRI/CRA"))
     for r in con.execute("SELECT DISTINCT emissor, cnpj_emissor FROM ofertas WHERE tipo NOT IN ('CRI','CRA') AND (emissor_n LIKE ? OR (CAST(? AS TEXT)<>'' AND cnpj_emissor=?)) LIMIT 20", (like, qd, qd)):
         add(dict(tipo="empresa", chave=r["emissor"], cnpj=r["cnpj_emissor"]))
     for r in con.execute("SELECT DISTINCT emissor FROM negocios WHERE tipo NOT IN ('CRI','CRA') AND emissor_n LIKE ? LIMIT 20", (like,)):
@@ -73,10 +75,12 @@ def empresa(con, q):
 
     # 3) Ofertas na CVM (emissor direto, ou devedor quando a CVM informa)
     ofertas = [dict(r) for r in con.execute(
-        """SELECT tipo, emissor, cnpj_emissor, serie, data, volume, devedor, status FROM ofertas
-           WHERE (tipo NOT IN ('CRI','CRA') AND (emissor_n LIKE ? OR (CAST(? AS TEXT)<>'' AND cnpj_emissor=?)))
-              OR (tipo IN ('CRI','CRA') AND (UPPER(COALESCE(devedor,'')) LIKE ? OR (CAST(? AS TEXT)<>'' AND cnpj_devedor=?)))
-           ORDER BY data DESC""", (like, qd, qd, f"%{qn}%", qd, qd))]
+        """SELECT tipo, emissor, cnpj_emissor, emissao, serie, data, vencimento, volume, indexador, juros,
+                  especie, incentivada, lider, devedor, cnpj_devedor, lastro, status FROM ofertas
+           WHERE tipo IN ('DEB','NC','CRI','CRA','NOTAS PROMISSORIAS','OUTROS TITULOS DE SECURITIZACA')
+             AND ((tipo NOT IN ('CRI','CRA','OUTROS TITULOS DE SECURITIZACA') AND (emissor_n LIKE ? OR (CAST(? AS TEXT)<>'' AND cnpj_emissor=?)))
+              OR (tipo IN ('CRI','CRA','OUTROS TITULOS DE SECURITIZACA') AND (devedor_n LIKE ? OR (CAST(? AS TEXT)<>'' AND cnpj_devedor=?))))
+           ORDER BY data DESC""", (like, qd, qd, like, qd, qd))]
 
     # 4) Busca caiu numa securitizadora?
     aviso = None

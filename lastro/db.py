@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS ofertas (
   serie TEXT, data TEXT, volume DOUBLE PRECISION,
   devedor TEXT, cnpj_devedor TEXT, status TEXT
 );
+
 CREATE INDEX IF NOT EXISTS ix_of_cnpj ON ofertas(cnpj_emissor);
 CREATE INDEX IF NOT EXISTS ix_of_nome ON ofertas(emissor_n);
 CREATE TABLE IF NOT EXISTS negocios (
@@ -41,6 +42,25 @@ CREATE TABLE IF NOT EXISTS precos_anbima (
   duration DOUBLE PRECISION, fonte TEXT, PRIMARY KEY (codigo_if, data)
 );
 """
+
+
+NOVAS_COLS = {"ofertas": ["emissao TEXT", "vencimento TEXT", "indexador TEXT", "juros TEXT", "especie TEXT",
+                          "garantias TEXT", "lastro TEXT", "incentivada TEXT", "lider TEXT", "devedor_texto TEXT",
+                          "devedor_n TEXT", "devedor_tipo TEXT"]}
+
+
+def _migrar(con):
+    for tab, cols in NOVAS_COLS.items():
+        for c in cols:
+            try:
+                con.execute(f"ALTER TABLE {tab} ADD COLUMN {'IF NOT EXISTS ' if con.pg else ''}{c}")
+                con.commit()
+            except Exception:  # SQLite: coluna já existe
+                if con.pg:
+                    con.raw.rollback()
+    con.execute("CREATE INDEX IF NOT EXISTS ix_of_dev ON ofertas(devedor_n)")
+    con.execute("CREATE INDEX IF NOT EXISTS ix_of_cdev ON ofertas(cnpj_devedor)")
+    con.commit()
 
 
 class Con:
@@ -85,13 +105,16 @@ def conectar(caminho=None, url=None):
         for stmt in filter(str.strip, SCHEMA.split(";")):
             con.execute(stmt)
         con.commit()
+        _migrar(con)
         return con
     caminho = caminho or DB
     Path(caminho).parent.mkdir(parents=True, exist_ok=True)
     raw = sqlite3.connect(caminho)
     raw.row_factory = sqlite3.Row
     raw.executescript(SCHEMA)
-    return Con(raw, pg=False)
+    con = Con(raw, pg=False)
+    _migrar(con)
+    return con
 
 
 def upsert(con, tabela, cols, linhas):
