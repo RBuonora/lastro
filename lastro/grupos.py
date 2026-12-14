@@ -62,7 +62,7 @@ def carregar_regras(caminho=CSV):
 
 
 def grupo_de(nome_n, cnpj, regras):
-    raiz = (cnpj or "")[:8]
+    raiz = cnpj[:8] if isinstance(cnpj, str) else ""
     for g, padrao, tipo in regras:
         if tipo == "cnpj" and raiz and raiz == padrao:
             return g, "manual"
@@ -92,7 +92,7 @@ def entidades_brutas(con):
     # uma linha por nome normalizado: nome mais usado, CNPJ mais frequente, totais somados
     agg = (df.sort_values("n", ascending=False)
              .groupby("nome_n", as_index=False)
-             .agg(nome=("nome", "first"), cnpj=("cnpj", lambda s: next((x for x in s if x), None)),
+             .agg(nome=("nome", "first"), cnpj=("cnpj", lambda s: next((x for x in s if isinstance(x, str) and x), None)),
                   papeis=("papel", lambda s: ",".join(sorted(set(s)))), n=("n", "sum"), vol=("vol", "sum")))
     return agg
 
