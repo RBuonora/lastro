@@ -209,7 +209,7 @@ const dt=d=>d&&/^\d{4}-\d{2}-\d{2}/.test(d)?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d
 const titulo=s=>String(s||'').toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).replace(/\b(S\.?a\.?|Ltda)\b/g,m=>m.toUpperCase());
 const rem=o=>{const i=(o.indexador||'').trim(),j=(o.juros||'').trim();const ii=/^(n[aã]o|nenhum|-)$/i.test(i)?'':i;return [ii,j].filter(Boolean).join(' + ')||'—'};
 
-async function api(path,opt){const r=await fetch('/api/'+path,Object.assign({credentials:'same-origin'},opt));if(r.status===401){tela('login');throw new Error('401')}if(!r.ok)throw new Error(r.status);return r.json()}
+async function api(path,opt){const r=await fetch('/api/'+path,Object.assign({credentials:'same-origin'},opt));if(r.status===401){tela('login');throw new Error('401')}if(!r.ok){let d='';try{const j=await r.json();d=j.tipo?' — '+j.tipo+': '+j.msg+' ['+(j.onde||[]).join(' > ')+']':''}catch(_){}throw new Error(r.status+d)}return r.json()}
 function tela(t){$('#login').hidden=t!=='login';$('#app').hidden=t==='login'}
 function vista(v){$('#v-home').hidden=v!=='home';$('#v-grp').hidden=v!=='grp';window.scrollTo(0,0)}
 

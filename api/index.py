@@ -147,6 +147,24 @@ app.include_router(r, prefix="/api")
 app.include_router(r)
 
 
+@app.exception_handler(Exception)
+async def erro_interno(request: Request, exc: Exception):
+    """Para quem está logado, mostra o tipo do erro e onde ocorreu (ferramenta interna); para os demais, nada."""
+    import traceback
+    print("ERRO", request.url.path, repr(exc))
+    traceback.print_exc()
+    corpo = {"detail": "erro interno"}
+    try:
+        autenticado(request)
+        tb = traceback.extract_tb(exc.__traceback__)
+        raiz = str(Path(__file__).resolve().parent.parent)
+        nossos = [f"{Path(f.filename).name}:{f.lineno} {f.name}" for f in tb if f.filename.startswith(raiz)]
+        corpo.update(tipo=type(exc).__name__, msg=str(exc)[:300], onde=nossos[-3:])
+    except Exception:
+        pass
+    return JSONResponse(corpo, status_code=500)
+
+
 @app.exception_handler(404)
 async def nao_achou(request: Request, exc):
     return JSONResponse({"detail": "Not Found", "path": request.url.path}, status_code=404)
