@@ -75,12 +75,12 @@ def sniff_sep(txt):
 
 RE_CNPJ = re.compile(r"\d{2}\.?\d{3}\.?\d{3}\s*/\s*\d{4}\s*-?\s*\d{2}")
 GENERICO = re.compile(r"PULVERIZ|^N/?A$|^NAO SE APLICA|^SAO OS|^SIGNIFICA|^TODOS OS|^OS DEVEDORES|^LOCATARIOS|^CONFORME|^\(CONFORME|^DIVERSOS|^ADQUIRENTES|^CLIENTES|^COOPERADOS|^PRODUTORES RURAIS")
-CORTE = re.compile(r",|\(|\s+inscrit|\s+CNPJ|\s+sociedade|\s+com sede|\s+Garantidor|\s+Fiador|\s+Avalista|\s+-\s|\s+–\s|;|\.\s+[A-Z]", re.I)
+CORTE = re.compile(r",|\(|\s+inscrit|\s+CNPJ|\s+sociedade|\s+com sede|garantidor|fiador|avalista|coobrigad|cedente|\s+-\s|\s+–\s|;|\.\s+[A-Z]|\s+/\s", re.I)
 
 
 def parse_devedor(txt):
     """Texto livre da CVM -> (nome, cnpj, tipo). tipo: 'corporativo' | 'pulverizado' | None."""
-    t = re.sub(r"\s+", " ", str(txt or "")).strip()
+    t = re.sub(r"\s+", " ", txt).strip() if isinstance(txt, str) else ""
     if not t:
         return None, None, None
     if GENERICO.search(norm_nome(t)[:40] if not t.upper().startswith("N/A") else "N/A") or len(norm_nome(t)) < 3:
@@ -96,6 +96,6 @@ def parse_devedor(txt):
         nome = re.match(r".{3,}?\b(S\.A|LTDA|S/A)\b\.?", seg, re.I).group(0)
     c = RE_CNPJ.search(seg[:300]) or RE_CNPJ.search(t[:300])
     cnpj = so_digitos(c.group(0)) if c else None
-    if GENERICO.search(norm_nome(nome)[:40]):
+    if GENERICO.search(norm_nome(nome)[:40]) or len(norm_nome(nome)) < 4 or norm_nome(nome).split()[0] in ("O", "A", "OS", "AS", "NAO", "NA", "NAN"):
         return None, None, "pulverizado"
     return (nome[:140] or None), cnpj, ("identificado" if nome else None)

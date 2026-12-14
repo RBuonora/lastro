@@ -97,12 +97,13 @@ def padronizar(df, arquivo):
         lider=vazio(g("lider")),
         devedor_texto=vazio(g("dev")).map(lambda v: v[:1000] if isinstance(v, str) else v),
         devedor=dev_nome,
-        devedor_n=dev_nome.map(lambda v: norm_nome(v) if v else None),
+        devedor_n=dev_nome.map(lambda v: norm_nome(v) if isinstance(v, str) and v else None),
         cnpj_devedor=[so_digitos(a) or b for a, b in zip(g("cdev"), parsed.map(lambda x: x[1]))],
         devedor_tipo=parsed.map(lambda x: x[2]),
         status=vazio(g("st")),
     ))
-    out["cnpj_devedor"] = out.cnpj_devedor.map(lambda v: v or None)
+    out["cnpj_devedor"] = out.cnpj_devedor.map(lambda v: v if isinstance(v, str) and v else None)
+    out["devedor"] = out.devedor.map(lambda v: v if isinstance(v, str) and v else None)
     return out.drop_duplicates("id"), col
 
 
