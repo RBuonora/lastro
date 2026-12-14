@@ -109,8 +109,15 @@ def grupo(con, nome_grupo):
     for p in papeis.values():
         p["negocios"] = _ultimos(con, p["codigo_if"])
         p["ultimo_negocio"] = p["negocios"][0] if p["negocios"] else None
-    from .perfis import concorrentes
-    perfil = con.execute("SELECT * FROM grupo_perfil WHERE grupo=?", (nome_grupo,)).fetchone()
+    try:
+        from .perfis import concorrentes
+        conc = concorrentes(con, nome_grupo)
+        perfil = con.execute("SELECT * FROM grupo_perfil WHERE grupo=?", (nome_grupo,)).fetchone()
+    except Exception as e:  # perfil é complemento: nunca derruba a página do grupo
+        print("perfil/concorrentes falhou:", repr(e))
+        if con.pg:
+            con.raw.rollback()
+        conc, perfil = [], None
     cad = {r["cnpj"]: dict(r) for r in con.execute(
         f"SELECT cnpj, cnae, cnae_desc, uf, municipio, situacao FROM cnpj_info WHERE cnpj IN ({_ph(nomes)})",
         [e["cnpj"] or "" for e in ent] or [""])} if ent else {}
@@ -118,7 +125,7 @@ def grupo(con, nome_grupo):
         e["cadastro"] = cad.get(e["cnpj"])
     ordem = {"DEB": 0, "NC": 1, "CRI": 2, "CRA": 3}
     return dict(grupo=nome_grupo, entidades=ent, ofertas_cvm=ofertas,
-                perfil=dict(perfil) if perfil else None, concorrentes=concorrentes(con, nome_grupo),
+                perfil=dict(perfil) if perfil else None, concorrentes=conc,
                 papeis=sorted(papeis.values(), key=lambda p: (ordem.get(p["tipo"], 9), p["codigo_if"])))
 
 

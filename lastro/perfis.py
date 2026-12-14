@@ -15,8 +15,6 @@ import time
 from datetime import date
 from pathlib import Path
 
-import requests
-
 from .db import conectar, upsert
 from .util import ler_texto, norm_nome, sniff_sep
 
@@ -64,6 +62,7 @@ def calcular_setores(con):
 
 # ---------- Wikipédia ----------
 def _get(url, **params):
+    import requests  # só o job usa; a API do site (Vercel) não precisa
     for tentativa in range(3):
         r = requests.get(url, params=params or None, headers=UA, timeout=20)
         if r.status_code == 429:
@@ -74,7 +73,8 @@ def _get(url, **params):
 
 
 def verbete(titulo):
-    r = _get(WIKI_SUM + requests.utils.quote(titulo.replace(" ", "_"), safe=""))
+    from urllib.parse import quote
+    r = _get(WIKI_SUM + quote(titulo.replace(" ", "_"), safe=""))
     if r.status_code != 200:
         return None
     j = r.json()

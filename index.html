@@ -253,7 +253,7 @@ function ir(g){location.hash='g-'+encodeURIComponent(g).replace(/%20/g,'-')}
 /* grupo */
 let G=null,aberta=null;
 async function abrir(g){vista('grp');$('#gnome').textContent=titulo(g);$('#gsub').textContent='Carregando…';$('#blocos').innerHTML='';
-  try{G=await api('grupo/'+encodeURIComponent(g));}catch(e){return}
+  try{G=await api('grupo/'+encodeURIComponent(g));}catch(e){if(e.message!=='401')$('#gsub').textContent='Não consegui carregar este grupo agora (erro '+e.message+'). Tente de novo em instantes.';return}
   aberta=null;so12431=false;render()}
 function render(){const oa=G.ofertas_cvm,e=G.entidades;const o=oa.filter(visivel);
   const vol=o.reduce((a,x)=>a+(x.volume||0),0);const ult=o.find(x=>x.data);

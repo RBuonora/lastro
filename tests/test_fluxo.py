@@ -161,3 +161,25 @@ def test_receita_perfis(con, tmp_path, monkeypatch):
     assert perfis.casa("REDE D OR SAO LUIZ", "REDE D OR", v)
     assert not perfis.casa("REDE D OR SAO LUIZ", "REDE D OR", dict(titulo="Rede Globo", resumo="A Rede Globo é uma empresa de mídia."))
     assert not perfis.casa("VALE", "VALE S.A.", dict(titulo="Vale do Paraíba", resumo="O Vale do Paraíba é uma região."))
+
+
+def test_api_roda_so_com_dependencias_da_vercel():
+    """A Vercel instala só requirements.txt (fastapi, psycopg): a API não pode importar requests/pandas."""
+    import subprocess, sys, textwrap
+    from pathlib import Path
+    raiz = Path(__file__).resolve().parent.parent
+    codigo = textwrap.dedent(f"""
+        import builtins, sys
+        real = builtins.__import__
+        def falso(name, globals=None, locals=None, fromlist=(), level=0):
+            if level == 0 and name.split('.')[0] in ('requests', 'pandas', 'openpyxl'):
+                raise ImportError('fora da Vercel: ' + name)
+            return real(name, globals, locals, fromlist, level)
+        builtins.__import__ = falso
+        sys.path.insert(0, {str(raiz)!r})
+        import api.index, lastro.consulta, lastro.perfis
+        from lastro.consulta import grupo, empresa, buscar
+        print('ok')
+    """)
+    r = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True)
+    assert r.returncode == 0 and "ok" in r.stdout, r.stderr[-800:]
