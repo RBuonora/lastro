@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lastro – análise de crédito</title>
+<meta name="claude:search" content="Protótipo de um site de análise de crédito privado brasileiro. Você busca uma empresa e vê todas as emissões (debêntures, CRI, CRA) ligadas ao risco dela, com taxa ANBIMA, últimos negócios da B3, ratings e um parecer de crédito. Layout claro, estilo terminal de renda fixa, com tabela de emissões e painel de detalhe por papel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef1f4);--mut:light-dark(#5b6672,#97a3af);--line:light-dark(#e3e7eb,#252c33);--soft:light-dark(#f4f6f8,#171d23);--y:#ffd84a;--yi:#101418;--up:light-dark(#0b7a43,#4cc98a);--dn:light-dark(#c0362c,#ff7a6e);--sl:light-dark(#3d4a57,#b8c3ce)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.08;margin:0;font-weight:800}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+header .wrap{display:flex;gap:16px;align-items:center;min-height:68px;flex-wrap:wrap;padding-block:10px}
+.logo{font-weight:800;font-size:22px;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
+.logo i{width:22px;height:22px;background:var(--y);border-radius:5px;display:inline-block;box-shadow:inset 0 -7px 0 var(--yi)}
+.sbox{flex:1 1 320px;position:relative}
+.sbox input{width:100%;height:46px;border:1.5px solid var(--line);border-radius:10px;padding:0 14px 0 40px;font-size:16px;background:var(--soft)}
+.sbox input:focus{border-color:var(--ink);outline:none}
+.sbox svg{position:absolute;left:13px;top:14px;opacity:.55}
+#sug{position:absolute;left:0;right:0;top:52px;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px #0002;display:none;overflow:hidden}
+#sug button{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;border:0;background:none;padding:12px 14px;min-height:44px;cursor:pointer}
+#sug button:hover,#sug button.on{background:var(--soft)}
+#sug small{color:var(--mut)}
+nav.tabs{display:flex;gap:4px}
+nav.tabs button{border:0;background:none;padding:10px 12px;border-radius:8px;cursor:pointer;font-weight:600;color:var(--mut);min-height:44px}
+nav.tabs button.on{color:var(--ink);background:var(--soft)}
+</style>
+<header><div class="wrap">
+  <div class="logo"><i></i>Lastro</div>
+  <div class="sbox">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="7" r="5"/><path d="M11 11l4 4"/></svg>
+    <input id="q" autocomplete="off" placeholder="Empresa, CNPJ, código do papel ou securitizadora" aria-label="Buscar empresa">
+    <div id="sug" role="listbox"></div>
+  </div>
+  <nav class="tabs"><button id="t-emp" class="on">Empresa</button><button id="t-arq">Fontes de dados</button></nav>
+</div></header>
+
+<main id="v-emp">
+<style>
+.hero{padding:28px 0 8px}
+.hero .top{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:860px){.hero .top{grid-template-columns:minmax(0,1fr)}}
+.meta{color:var(--mut);font-size:14px;margin:6px 0 0;display:flex;gap:6px 14px;flex-wrap:wrap}
+.hero h1{font-size:clamp(32px,5vw,48px);letter-spacing:-.025em}
+.verdict{background:var(--y);color:var(--yi);border-radius:14px;padding:18px 20px}
+.verdict b{font-size:13px;display:block;opacity:.75;font-weight:700}
+.verdict .big{font-size:34px;font-weight:800;line-height:1.1;margin:2px 0 6px}
+.verdict p{margin:0;font-size:15px}
+.rt{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.rt div{border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:120px}
+.rt small{display:block;color:var(--mut);font-size:13px}
+.rt strong{font-size:20px}
+.rt em{font-style:normal;font-size:13px;color:var(--mut);margin-left:6px}
+.sample{font-size:13px;color:var(--mut);margin:14px 0 0}
+</style>
+<section class="hero"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1 id="nome"></h1>
+      <p class="meta" id="meta"></p>
+      <div class="rt" id="ratings"></div>
+      <p class="sample">Dados ilustrativos (empresas fictícias) — layout para validar o fluxo antes de ligar as fontes reais.</p>
+    </div>
+    <div class="verdict" id="verdict"></div>
+  </div>
+</div></section>
+
+<style>
+.grid2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:28px;padding:22px 0}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:22px;margin-bottom:12px;letter-spacing:-.01em}
+.par h3{font-size:15px;margin:14px 0 4px}
+.par ul{margin:0;padding-left:18px}.par li{margin:3px 0}
+.par .c{border-left:3px solid var(--y);padding:4px 0 4px 12px;margin-top:14px}
+.ind{display:grid;gap:12px}
+.ind .r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:15px}
+.ind .bar{grid-column:1/-1;height:8px;background:var(--soft);border-radius:4px;overflow:hidden}
+.ind .bar i{display:block;height:100%;background:var(--sl);border-radius:4px}
+.ind .r small{grid-column:1/-1;color:var(--mut);font-size:13px}
+</style>
+<style>
+.sobre{border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:22px}
+.sobre .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;padding-block:22px}
+@media(max-width:860px){.sobre .wrap{grid-template-columns:minmax(0,1fr)}}
+.sobre p{margin:0 0 14px;max-width:62ch}
+.seg2{display:grid;gap:8px}
+.seg2 .r{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3em;gap:10px;align-items:center;font-size:14px}
+.seg2 .b{height:10px;background:var(--soft);border-radius:5px;overflow:hidden}.seg2 .b i{display:block;height:100%;background:var(--ink)}
+.comp td{padding:9px 10px}.comp tr{cursor:default}.comp tr.me{background:var(--y);color:var(--yi)}
+.comp a{color:inherit;font-weight:700}
+</style>
+<section class="sobre"><div class="wrap">
+  <div><h2>Sobre a empresa</h2><p id="desc"></p><h3 style="font-size:15px;margin:0 0 8px">Receita por segmento</h3><div class="seg2" id="segs"></div></div>
+  <div><h2>Concorrentes</h2><div class="scroll"><table class="comp stack"><thead><tr><th>Empresa</th><th>Rating</th><th class="n">Dív. líq./EBITDA</th><th class="n">Spread médio</th></tr></thead><tbody id="comp"></tbody></table></div><p class="meta" id="compnote"></p></div>
+</div></section>
+
+<section><div class="wrap grid2">
+  <div class="par"><h2>Parecer de crédito</h2><div id="parecer"></div></div>
+  <div><h2>Indicadores (LTM)</h2><div class="ind" id="ind"></div></div>
+</div></section>
+
+<style>
+.emh{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:none;padding:8px 14px;min-height:44px;cursor:pointer;font-weight:600;color:var(--mut)}
+.seg button.on{background:var(--ink);color:var(--bg)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-size:13px;color:var(--mut);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--soft)}
+tr.sel{background:var(--soft);box-shadow:inset 3px 0 0 var(--y)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 7px;border-radius:5px;background:var(--soft);border:1px solid var(--line)}
+.risk{font-weight:700}.via{display:block;font-size:12px;color:var(--mut)}
+.d.up{color:var(--up)}.d.dn{color:var(--dn)}
+</style>
+<section><div class="wrap" style="padding-bottom:10px">
+  <div class="emh">
+    <div><h2 style="margin:0">Emissões no mercado de capitais</h2><span class="meta" id="emcount"></span></div>
+    <div class="seg" role="group" aria-label="Filtrar tipo"><button class="on" data-f="ALL">Todas</button><button data-f="DEB">Debêntures</button><button data-f="CRI">CRI</button><button data-f="CRA">CRA</button></div>
+  </div>
+  <div class="scroll"><table class="stack" id="tb">
+    <thead><tr><th>Papel</th><th>Risco (devedor)</th><th>Indexador</th><th class="n">Vencto.</th><th class="n">Volume</th><th class="n">Taxa ANBIMA</th><th class="n">Último B3</th><th class="n">Δ vs ANBIMA</th><th>Rating</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+</div></section>
+
+<style>
+.det{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;padding:22px 0 40px}
+@media(max-width:860px){.det{grid-template-columns:minmax(0,1fr)}}
+.chart{border:1px solid var(--line);border-radius:12px;padding:12px}
+.chart svg{display:block;width:100%;height:220px}
+.lg{display:flex;gap:16px;font-size:13px;color:var(--mut);margin-top:6px;flex-wrap:wrap}
+.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;font-size:14px;margin-bottom:14px}
+.kv dt{color:var(--mut)}.kv dd{margin:0;font-weight:600}
+.note{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:14px}
+</style>
+<section style="background:var(--soft);border-top:1px solid var(--line)"><div class="wrap det" id="det" style="background:transparent">
+  <div>
+    <h2 id="dtit"></h2>
+    <div class="chart" style="background:var(--bg)"><svg id="ch" role="img" aria-label="Taxa ANBIMA e negócios B3"></svg>
+      <div class="lg"><span><i style="background:var(--sl)"></i>Taxa indicativa ANBIMA</span><span><i style="background:var(--y);border:1px solid var(--yi)"></i>Negócios B3 (taxa)</span></div>
+    </div>
+  </div>
+  <div>
+    <div id="dnote"></div>
+    <dl class="kv" id="dkv"></dl>
+    <h3 style="font-size:15px;margin:0 0 6px">Últimos negócios — Boletim B3</h3>
+    <div class="scroll"><table id="tt" style="background:var(--bg)"><thead><tr><th>Data</th><th>Hora</th><th class="n">Qtd</th><th class="n">PU</th><th class="n">Taxa</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</div></section>
+</main>
+
+<main id="v-arq" hidden>
+<style>
+.arq{padding:30px 0 50px}
+.arq h1{font-size:clamp(30px,4.5vw,42px);letter-spacing:-.02em;max-width:22ch}
+.arq .lead{color:var(--mut);max-width:70ch;margin:10px 0 24px}
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch}
+@media(max-width:860px){.flow{grid-template-columns:minmax(0,1fr)}}
+.col h3{font-size:14px;color:var(--mut);font-weight:700;margin:0 0 8px}
+.box{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:var(--bg)}
+.box b{display:block}.box span{font-size:14px;color:var(--mut)}
+.box.k{background:var(--y);color:var(--yi);border-color:var(--yi)}.box.k span{color:var(--yi);opacity:.8}
+.src td:first-child{font-weight:700;white-space:nowrap}
+.cost{font-size:12px;font-weight:700;padding:2px 7px;border-radius:5px;white-space:nowrap}
+.free{background:light-dark(#e3f4ea,#173326);color:var(--up)}.paid{background:light-dark(#fdeceb,#3a1d1b);color:var(--dn)}.mid{background:light-dark(#fff4c7,#3a3212);color:light-dark(#6b5400,#ffd84a)}
+</style>
+<div class="wrap arq">
+  <h1>Cinco fontes, uma chave: o CNPJ de quem paga</h1>
+  <p class="lead">Tudo converge para o devedor do risco. Debênture liga pelo CNPJ do emissor; CRI e CRA ligam pelo CNPJ do devedor/cedente do lastro — a securitizadora vira só um campo de “veículo”.</p>
+  <div class="flow">
+    <div class="col"><h3>Coleta (jobs diários)</h3>
+      <div class="box"><b>CVM Dados Abertos</b><span>Ofertas públicas, DFP/ITR, Formulário de Referência</span></div>
+      <div class="box"><b>ANBIMA Data / Feed</b><span>Taxa indicativa, PU, duration, cadastro; devedores de CRI/CRA</span></div>
+      <div class="box"><b>B3 Boletim Diário</b><span>Balcão › Renda Fixa › Negócio a Negócio</span></div>
+      <div class="box"><b>Agências</b><span>Fitch, S&amp;P National, Moody's Local — ações de rating</span></div>
+    </div>
+    <div class="col"><h3>Base própria</h3>
+      <div class="box k"><b>Mapa de risco</b><span>papel → emissor legal → devedor (CNPJ) → grupo econômico</span></div>
+      <div class="box"><b>Séries de preço</b><span>ANBIMA diário + negócios B3 por código</span></div>
+      <div class="box"><b>Ratings</b><span>emissor e emissão, com data e perspectiva</span></div>
+      <div class="box"><b>Financeiros</b><span>DFs padronizadas → indicadores</span></div>
+    </div>
+    <div class="col"><h3>Site</h3>
+      <div class="box"><b>Busca</b><span>nome, CNPJ, código, securitizadora</span></div>
+      <div class="box"><b>Página da empresa</b><span>emissões agrupadas pelo risco, preços, ratings</span></div>
+      <div class="box"><b>Parecer</b><span>gerado por IA a partir de indicadores, eventos e ratings, revisado por você</span></div>
+    </div>
+  </div>
+
+  <h2 style="margin-top:34px">Como cada consulta vai funcionar</h2>
+  <div class="scroll"><table class="stack src">
+    <thead><tr><th>Dado</th><th>Fonte</th><th>Como pegar</th><th>Custo</th><th>Atenção</th></tr></thead>
+    <tbody id="srcs"></tbody>
+  </table></div>
+</div>
+</main>
+
+<script>
+{
+const C=[
+{id:'cerrado',nome:'Cerrado Agro S.A.',cnpj:'12.345.678/0001-90',setor:'Agronegócio — grãos e insumos',grupo:'Grupo Cerrado',
+ score:'Moderado',scoreTxt:'Alavancagem subindo com capital de giro da safra; liquidez ainda confortável.',
+ ratings:[{a:'S&P',n:'brA+',p:'Estável',d:'12/09/2026'},{a:'Fitch',n:'A(bra)',p:'Negativa',d:'03/11/2026'},{a:"Moody's",n:'—',p:'',d:''}],
+ par:{res:'Produtora e trading regional com receita concentrada em soja e milho. Dívida majoritariamente via CRA, com lastro em CPR-F e CDCA emitidos pela própria companhia.',
+  f:['Caixa cobre ~1,4x a dívida de curto prazo','Base de clientes pulverizada; recebíveis com seguro de crédito','Histórico de rolagem bem-sucedida no mercado de CRA'],
+  a:['Dív. líq./EBITDA passou de 2,1x para 2,9x em 12 meses','Fitch revisou perspectiva para Negativa em nov/26','Exposição a preço de commodity e clima na safra 26/27'],
+  c:'Crédito adequado para prazos até 3 anos; spreads atuais (IPCA+7,6%) já pagam a piora de perspectiva. Evitar séries longas sem covenant de alavancagem.'},
+ ind:[['Dív. líq./EBITDA','2,9x',58,'Covenant das emissões: 3,5x'],['EBITDA/Desp. financeira','2,4x',48,''],['Liquidez corrente','1,38',46,''],['Dívida CP / total','31%',31,'']],
+ em:[
+  {cod:'CRA0260012K',t:'CRA',vei:'Horizonte Securitizadora',dev:'Cerrado Agro S.A.',idx:'IPCA + 7,20%',v:'15/10/2029',vol:'R$ 400 mi',ta:7.62,tb:7.70,r:'A(bra)',dur:2.4,pu:'1.012,44',lastro:'CDCA emitido pela Cerrado Agro'},
+  {cod:'CRA0250088B',t:'CRA',vei:'Atlas Securitização',dev:'Cerrado Agro S.A.',idx:'CDI + 1,85%',v:'20/06/2028',vol:'R$ 250 mi',ta:1.98,tb:2.05,cdi:1,r:'brA+',dur:1.3,pu:'1.004,10',lastro:'CPR-F da Cerrado Agro'},
+  {cod:'CRAG13',t:'DEB',vei:'',dev:'Cerrado Agro S.A.',idx:'CDI + 2,10%',v:'10/03/2030',vol:'R$ 300 mi',ta:2.22,tb:2.15,cdi:1,r:'brA+',dur:2.7,pu:'998,70',lastro:''},
+  {cod:'CRA0240107X',t:'CRA',vei:'Horizonte Securitizadora',dev:'Cerrado Agro S.A.',idx:'IPCA + 6,40%',v:'15/12/2027',vol:'R$ 180 mi',ta:7.05,tb:null,r:'A(bra)',dur:0.9,pu:'1.021,05',lastro:'CDCA emitido pela Cerrado Agro'}]},
+{id:'urbe',nome:'Urbe Incorporadora S.A.',cnpj:'23.456.789/0001-01',setor:'Real estate — incorporação média/alta renda',grupo:'Urbe Holding',
+ score:'Sólido',scoreTxt:'Baixa alavancagem corporativa e landbank pago; risco concentrado em SP capital.',
+ ratings:[{a:'S&P',n:'brAA',p:'Estável',d:'02/07/2026'},{a:'Fitch',n:'AA-(bra)',p:'Positiva',d:'18/08/2026'},{a:"Moody's",n:'AA.br',p:'Estável',d:'25/05/2026'}],
+ par:{res:'Incorporadora listada, com VGV lançado de R$ 3,2 bi em 2026. Funding via debêntures e CRIs corporativos com aval da holding.',
+  f:['Dív. líq./PL de 18%','Velocidade de vendas acima de 50% no ano','Três agências com perspectiva estável ou positiva'],
+  a:['Concentração geográfica','Dois CRIs de obra com lastro em SPEs (cessão fiduciária de recebíveis)'],
+  c:'Risco de alta qualidade no setor. CRIs corporativos (risco Urbe + aval) negociam ~20 bps abaixo das debêntures — avaliar troca.'},
+ ind:[['Dív. líq./PL','18%',18,''],['Dív. líq./EBITDA','1,2x',24,''],['Liquidez corrente','2,6',70,''],['Dívida CP / total','14%',14,'']],
+ em:[
+  {cod:'URBE15',t:'DEB',vei:'',dev:'Urbe Incorporadora S.A.',idx:'CDI + 1,35%',v:'05/04/2030',vol:'R$ 500 mi',ta:1.30,tb:1.28,cdi:1,r:'brAA',dur:2.9,pu:'1.003,22'},
+  {cod:'CRI0250451Q',t:'CRI',vei:'Horizonte Securitizadora',dev:'Urbe Incorporadora S.A.',idx:'IPCA + 6,10%',v:'15/08/2031',vol:'R$ 350 mi',ta:6.32,tb:6.35,r:'AA-(bra)',dur:4.1,pu:'1.008,90',lastro:'Notas comerciais da Urbe, aval da holding'},
+  {cod:'CRI0260077A',t:'CRI',vei:'Atlas Securitização',dev:'SPE Urbe Pinheiros Ltda.',grp:'Urbe Incorporadora S.A.',idx:'CDI + 1,60%',v:'20/02/2029',vol:'R$ 120 mi',ta:1.66,tb:null,cdi:1,r:'—',dur:1.7,pu:'1.000,55',lastro:'Recebíveis de unidades da SPE; fiança da Urbe'}]},
+{id:'alvorada',nome:'Alvorada Energia S.A.',cnpj:'34.567.890/0001-12',setor:'Utilities — transmissão e geração eólica',grupo:'Alvorada Participações',
+ score:'Sólido',scoreTxt:'Receita regulada (RAP) e contratos longos; alavancagem alta, mas previsível.',
+ ratings:[{a:'S&P',n:'brAAA',p:'Estável',d:'20/10/2026'},{a:'Fitch',n:'AAA(bra)',p:'Estável',d:'14/06/2026'},{a:"Moody's",n:'—',p:'',d:''}],
+ par:{res:'Holding de transmissão com 80% do EBITDA vindo de RAP. Emissões incentivadas (Lei 12.431) longas.',
+  f:['RAP indexada a IPCA','Alongamento de prazo médio para 9 anos'],a:['Capex eólico 2027–28','Dív. líq./EBITDA 4,1x'],
+  c:'Risco de topo da escala local. Atratividade depende de spread sobre NTN-B, hoje apertado.'},
+ ind:[['Dív. líq./EBITDA','4,1x',82,'Típico de transmissão'],['EBITDA/Desp. financeira','2,9x',58,''],['Liquidez corrente','1,9',55,''],['Dívida CP / total','8%',8,'']],
+ em:[
+  {cod:'ALVR18',t:'DEB',vei:'',dev:'Alvorada Energia S.A.',idx:'IPCA + 6,05% (12.431)',v:'15/09/2036',vol:'R$ 1,2 bi',ta:6.48,tb:6.45,r:'brAAA',dur:7.8,pu:'968,30'},
+  {cod:'ALVR27',t:'DEB',vei:'',dev:'Alvorada Energia S.A.',idx:'IPCA + 5,80% (12.431)',v:'15/03/2033',vol:'R$ 800 mi',ta:6.21,tb:6.26,r:'brAAA',dur:5.2,pu:'982,15'}]}
+];
+const SOBRE={
+ cerrado:{d:'Produz soja e milho em 180 mil hectares próprios e arrendados no MT e GO, e revende insumos (sementes, defensivos, fertilizantes) para cerca de 4 mil produtores, com pagamento na safra (barter). A originação de grãos dos clientes alimenta a trading, que exporta via Santos e Itaqui.',
+  s:[['Revenda de insumos',46],['Trading de grãos',38],['Produção própria',16]],
+  c:[['Cerrado Agro S.A.','brA+','2,9x','IPCA+1,5%'],['Vale Verde Insumos','brA','3,3x','IPCA+1,9%'],['Agroplan Revendas','A-(bra)','2,4x','IPCA+1,7%'],['Planalto Grãos','brAA-','1,8x','IPCA+1,1%']],
+  n:'Pares de revenda de insumos com CRA em mercado; spread medido sobre a NTN-B de duration equivalente.'},
+ urbe:{d:'Incorpora e constrói empreendimentos residenciais de média e alta renda na cidade de São Paulo, com 42 obras em andamento. Tem landbank de R$ 9 bi em VGV potencial, praticamente todo pago, e opera cada projeto em uma SPE própria.',
+  s:[['Média renda',55],['Alta renda',35],['Loteamentos',10]],
+  c:[['Urbe Incorporadora S.A.','brAA','1,2x','CDI+1,30%'],['Paulista Residencial','brAA-','1,9x','CDI+1,55%'],['Moradas Construtora','A+(bra)','2,6x','CDI+1,95%'],['Torre Alta Incorp.','brAA+','0,8x','CDI+1,05%']],
+  n:'Incorporadoras listadas com foco em SP; spread médio das debêntures em CDI+.'},
+ alvorada:{d:'Opera 2.900 km de linhas de transmissão em 6 concessões, com receita anual permitida (RAP) definida pela ANEEL e corrigida pelo IPCA. Também tem 600 MW em parques eólicos no RN e BA, com energia vendida em contratos de longo prazo.',
+  s:[['Transmissão (RAP)',80],['Geração eólica',20]],
+  c:[['Alvorada Energia S.A.','brAAA','4,1x','NTN-B+0,2%'],['Linhas do Norte Transm.','AAA(bra)','4,6x','NTN-B+0,4%'],['Ventos Sul Energia','brAA+','4,8x','NTN-B+0,9%'],['Transmissora Atlântico','brAAA','3,7x','NTN-B+0,1%']],
+  n:'Transmissoras e geradoras com debêntures incentivadas; spread sobre a NTN-B de duration equivalente.'}};
+const SECS={'Horizonte Securitizadora':1,'Atlas Securitização':1};
+const SRC=[
+ ['Emissões (lista)','CVM — Dados Abertos “Ofertas Públicas de Distribuição”','CSV/ZIP diário em dados.cvm.gov.br; filtrar por CNPJ do emissor. Completar com cadastro ANBIMA Data e B3.','free','Free','No CRI/CRA o “emissor” é a securitizadora: não serve sozinho para o risco.'],
+ ['Devedor de CRI/CRA','ANBIMA Data — Ofertas Públicas: Cedentes e Devedores','Consulta por CNPJ; download Excel só para associados. Para o estoque antigo: termo de securitização (PDF) + leitura por IA.','mid','Free / associado','Cobertura começa em ofertas encerradas a partir de dez/2025.'],
+ ['Taxa de marcação','ANBIMA Data (5 dias úteis) ou ANBIMA Feed (API)','Feed: GET /feed/precos-indices/v1/debentures/mercado-secundario e /cri-cra/mercado-secundario, com data.','paid','Feed pago','Data gratuito só guarda 5 dias: rodar job diário para formar histórico próprio.'],
+ ['Últimos negócios','B3 — Boletim Diário do Mercado › Balcão › Renda Fixa › Negócio a Negócio','Download diário do arquivo; guarda data, hora, quantidade, PU e taxa por código.','free','Free','Consulta retroativa só de ~20 dias; histórico tem que ser acumulado por nós.'],
+ ['Rating','Fitch, S&P National Ratings Brasil, Moody’s Local','Raspar páginas de ações de rating (já existe o scraper Selenium da Fitch) + e-mails de rating action no Outlook.','free','Free / scraping','Sem API pública; checar termos de uso de cada agência.'],
+ ['Perfil e concorrentes','CVM — Formulário de Referência (atividades, segmentos) + cadastro de companhias (setor)','Resumo gerado por IA a partir da seção de atividades do FRE; concorrentes = mesmo setor na nossa base de emissores, filtrados à mão.','free','Free','Fechadas sem FRE: usar escritura/prospecto e site de RI.'],
+ ['Financeiros','CVM — DFP/ITR e Formulário de Referência','CSVs estruturados por CNPJ; para fechadas que emitem só debênture, DFs em PDF no RAD/site de RI.','free','Free','Empresas de capital fechado podem não estar na base estruturada.']
+];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let cur=C[0],flt='ALL',selCod=null;
+
+function rnd(seed){let x=seed;return()=>(x=(x*9301+49297)%233280)/233280}
+function series(e){const r=rnd(e.cod.length*97+e.cod.charCodeAt(3));const days=['08/12','09/12','10/12','11/12','12/12'];
+ const an=days.map((d,i)=>({d,v:+(e.ta+(i-4)*0.015+(r()-.5)*0.04).toFixed(2)}));an[4].v=e.ta;
+ const tr=[];if(e.tb!=null){const n=3+Math.floor(r()*4);for(let i=0;i<n;i++){const di=Math.min(4,Math.floor(r()*5));tr.push({di,d:days[di],h:(9+Math.floor(r()*8))+':'+String(Math.floor(r()*60)).padStart(2,'0'),q:(1+Math.floor(r()*40))*10,tx:+(an[di].v+(r()-.45)*0.12).toFixed(2)})}tr.sort((a,b)=>a.di-b.di||a.h.localeCompare(b.h));tr[tr.length-1]={...tr[tr.length-1],di:4,d:days[4],tx:e.tb}}
+ return{an,tr}}
+const f2=v=>v==null?'—':v.toFixed(2).replace('.',',')+'%';
+const fx=(e,v)=>v==null?'—':(e.cdi?'CDI+ ':'')+f2(v);
+
+function renderEmp(){
+ $('#nome').textContent=cur.nome;
+ $('#meta').innerHTML=[cur.cnpj,cur.setor,cur.grupo].map(x=>'<span>'+esc(x)+'</span>').join('');
+ $('#ratings').innerHTML=cur.ratings.map(r=>'<div><small>'+esc(r.a)+(r.d?' · '+esc(r.d):'')+'</small><strong>'+esc(r.n)+'</strong>'+(r.p?'<em>'+esc(r.p)+'</em>':'')+'</div>').join('');
+ $('#verdict').innerHTML='<b>Visão de crédito</b><div class="big">'+esc(cur.score)+'</div><p>'+esc(cur.scoreTxt)+'</p>';
+ const so=SOBRE[cur.id];
+ $('#desc').textContent=so.d;
+ $('#segs').innerHTML=so.s.map(([k,v])=>'<div class="r"><span>'+esc(k)+'</span><div class="b"><i style="width:'+v+'%"></i></div><b class="num">'+v+'%</b></div>').join('');
+ $('#comp').innerHTML=so.c.map((r,i)=>'<tr class="'+(i===0?'me':'')+'"><td><b>'+esc(r[0])+'</b></td><td>'+esc(r[1])+'</td><td class="n num">'+esc(r[2])+'</td><td class="n num">'+esc(r[3])+'</td></tr>').join('');
+ $('#compnote').textContent=so.n;
+ const p=cur.par;
+ $('#parecer').innerHTML='<p style="margin:0">'+esc(p.res)+'</p><h3>Pontos fortes</h3><ul>'+p.f.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><h3>Pontos de atenção</h3><ul>'+p.a.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><div class="c"><b>Conclusão.</b> '+esc(p.c)+'</div>';
+ $('#ind').innerHTML=cur.ind.map(([k,v,w,s])=>'<div class="r"><span>'+esc(k)+'</span><b class="num">'+esc(v)+'</b><div class="bar"><i style="width:'+w+'%"></i></div>'+(s?'<small>'+esc(s)+'</small>':'')+'</div>').join('');
+ renderTb();
+}
+function renderTb(){
+ const rows=cur.em.filter(e=>flt==='ALL'||e.t===flt);
+ const n={DEB:0,CRI:0,CRA:0};cur.em.forEach(e=>n[e.t]++);
+ $('#emcount').textContent=cur.em.length+' papéis · '+n.DEB+' debêntures, '+n.CRI+' CRI, '+n.CRA+' CRA · referência ANBIMA 12/12/2026';
+ $('#tb tbody').innerHTML=rows.map(e=>{const d=e.tb==null?null:Math.round((e.tb-e.ta)*100);
+  return '<tr data-c="'+esc(e.cod)+'" tabindex="0" class="'+(e.cod===selCod?'sel':'')+'"><td><b>'+esc(e.cod)+'</b> <span class="tag">'+e.t+'</span></td>'+
+  '<td><span class="risk">'+esc(e.dev)+'</span>'+(e.grp?'<span class="via">grupo: '+esc(e.grp)+'</span>':'')+(e.vei?'<span class="via">via '+esc(e.vei)+'</span>':'')+'</td>'+
+  '<td>'+esc(e.idx)+'</td><td class="n num">'+esc(e.v)+'</td><td class="n num">'+esc(e.vol)+'</td><td class="n num">'+fx(e,e.ta)+'</td><td class="n num">'+fx(e,e.tb)+'</td>'+
+  '<td class="n num"><span class="d '+(d==null?'':d>0?'dn':'up')+'">'+(d==null?'sem negócio':(d>0?'+':'')+d+' bps')+'</span></td><td>'+esc(e.r)+'</td></tr>'}).join('');
+ if(!rows.some(e=>e.cod===selCod)&&rows[0])sel(rows[0].cod);
+}
+function sel(cod){selCod=cod;const e=cur.em.find(x=>x.cod===cod);if(!e)return;
+ document.querySelectorAll('#tb tbody tr').forEach(r=>r.classList.toggle('sel',r.dataset.c===cod));
+ const s=series(e);
+ $('#dtit').textContent=e.cod+' — taxa nos últimos 5 dias úteis';
+ $('#dnote').innerHTML=e.t==='DEB'?'':'<div class="note"><b>Risco olhado no devedor.</b> Emitido por '+esc(e.vei)+' (veículo). Lastro: '+esc(e.lastro||'—')+'. O papel aparece na página de '+esc(e.grp||e.dev)+'.</div>';
+ $('#dkv').innerHTML=[['Emissor legal',e.vei||e.dev],['Devedor do risco',e.dev],['Indexador',e.idx],['PU ANBIMA',e.pu],['Duration',String(e.dur).replace('.',',')+' anos'],['Rating emissão',e.r]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('');
+ $('#tt tbody').innerHTML=s.tr.length?s.tr.slice().reverse().map(t=>'<tr><td>'+t.d+'</td><td>'+t.h+'</td><td class="n num">'+t.q+'</td><td class="n num">'+(1000+(e.ta-t.tx)*e.dur*10).toFixed(2).replace('.',',')+'</td><td class="n num">'+fx(e,t.tx)+'</td></tr>').join(''):'<tr><td colspan="5" style="color:var(--mut)">Nenhum negócio nos últimos 20 dias no boletim.</td></tr>';
+ draw(e,s);
+}
+let last=null;
+function draw(e,s){last=[e,s];const svg=$('#ch');const W=svg.clientWidth||600,H=220,L=54,R=12,T=14,B=28;
+ const vals=s.an.map(a=>a.v).concat(s.tr.map(t=>t.tx));let mn=Math.min(...vals),mx=Math.max(...vals);const pad=Math.max(.05,(mx-mn)*.25);mn-=pad;mx+=pad;
+ const x=i=>L+(W-L-R)*i/4,y=v=>T+(H-T-B)*(mx-v)/(mx-mn);
+ let g='';for(let k=0;k<=3;k++){const v=mn+(mx-mn)*k/3;g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--line)"/><text x="'+(L-8)+'" y="'+(y(v)+4)+'" text-anchor="end" font-size="12" fill="var(--mut)">'+v.toFixed(2).replace('.',',')+'%</text>'}
+ s.an.forEach((a,i)=>g+='<text x="'+x(i)+'" y="'+(H-8)+'" text-anchor="middle" font-size="12" fill="var(--mut)">'+a.d+'</text>');
+ g+='<polyline fill="none" stroke="var(--sl)" stroke-width="2.5" points="'+s.an.map((a,i)=>x(i)+','+y(a.v)).join(' ')+'"/>';
+ s.an.forEach((a,i)=>g+='<circle cx="'+x(i)+'" cy="'+y(a.v)+'" r="3.5" fill="var(--sl)"/>');
+ s.tr.forEach((t,j)=>g+='<circle cx="'+(x(t.di)+((j%3)-1)*7)+'" cy="'+y(t.tx)+'" r="6" fill="#ffd84a" stroke="#101418" stroke-width="1.2"/>');
+ svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.innerHTML=g}
+const ro=new ResizeObserver(()=>last&&draw(...last));ro.observe($('#ch'));
+
+$('#srcs').innerHTML=SRC.map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td><td><span class="cost '+r[3]+'">'+esc(r[4])+'</span></td><td>'+esc(r[5])+'</td></tr>').join('');
+
+/* busca */
+const q=$('#q'),sug=$('#sug');let hits=[],hi=0;
+function search(t){t=t.trim().toLowerCase();if(!t)return[];const out=[];
+ C.forEach(c=>{if(c.nome.toLowerCase().includes(t)||c.cnpj.replace(/\D/g,'').includes(t.replace(/\D/g,'')||'§'))out.push({c,l:c.nome,s:c.cnpj});
+  c.em.forEach(e=>{if(e.cod.toLowerCase().includes(t))out.push({c,cod:e.cod,l:e.cod,s:e.t+' · risco '+c.nome})})});
+ Object.keys(SECS).forEach(s=>{if(s.toLowerCase().includes(t)){const devs=[...new Set(C.filter(c=>c.em.some(e=>e.vei===s)).map(c=>c))];devs.forEach(c=>out.push({c,l:c.nome,s:'devedor em papel da '+s}))}});
+ return out.slice(0,8)}
+function show(){sug.innerHTML=hits.map((h,i)=>'<button role="option" class="'+(i===hi?'on':'')+'" data-i="'+i+'"><span>'+esc(h.l)+'</span><small>'+esc(h.s)+'</small></button>').join('');sug.style.display=hits.length?'block':'none'}
+function pick(h){cur=h.c;selCod=h.cod||null;flt='ALL';document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.f==='ALL'));q.value='';hits=[];show();tab('emp');renderEmp();if(h.cod){sel(h.cod);$('#det').scrollIntoView({behavior:'smooth'})}try{localStorage.setItem('lastro-emp',cur.id)}catch(_){}}
+q.addEventListener('input',()=>{hits=search(q.value);hi=0;show()});
+q.addEventListener('keydown',ev=>{if(ev.key==='ArrowDown'){hi=Math.min(hi+1,hits.length-1);show();ev.preventDefault()}else if(ev.key==='ArrowUp'){hi=Math.max(hi-1,0);show();ev.preventDefault()}else if(ev.key==='Enter'&&hits[hi])pick(hits[hi]);else if(ev.key==='Escape'){hits=[];show()}});
+sug.addEventListener('mousedown',ev=>{const b=ev.target.closest('button');if(b){ev.preventDefault();pick(hits[+b.dataset.i])}});
+q.addEventListener('blur',()=>setTimeout(()=>{sug.style.display='none'},150));
+q.addEventListener('focus',()=>{if(!q.value){hits=C.map(c=>({c,l:c.nome,s:c.setor}));hi=0;show()}});
+
+$('#tb tbody').addEventListener('click',ev=>{const r=ev.target.closest('tr');if(r&&r.dataset.c)sel(r.dataset.c)});
+$('#tb tbody').addEventListener('keydown',ev=>{const r=ev.target.closest('tr');if(r&&ev.key==='Enter')sel(r.dataset.c)});
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{flt=b.dataset.f;document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));renderTb()}));
+function tab(t){$('#v-emp').hidden=t!=='emp';$('#v-arq').hidden=t!=='arq';$('#t-emp').classList.toggle('on',t==='emp');$('#t-arq').classList.toggle('on',t==='arq');if(t==='emp'&&last)requestAnimationFrame(()=>draw(...last))}
+$('#t-emp').addEventListener('click',()=>tab('emp'));$('#t-arq').addEventListener('click',()=>tab('arq'));
+
+try{const id=localStorage.getItem('lastro-emp');const f=C.find(c=>c.id===id);if(f)cur=f}catch(_){}
+renderEmp();
+}
+</script>
+</body>
+</html>

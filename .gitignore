@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.pytest_cache/
+dados/*.db
+dados/mapa_pendentes.csv
+.env
