@@ -18,9 +18,9 @@ from pydantic import BaseModel  # noqa: E402
 from lastro.consulta import buscar, empresa, grupo  # noqa: E402
 from lastro.db import conectar  # noqa: E402
 
-app = FastAPI(title="Lastro", docs_url=None, redoc_url=None)
+app = FastAPI(title="Buonora CP", docs_url=None, redoc_url=None)
 r = APIRouter()
-COOKIE, VALIDADE = "lastro", 30 * 24 * 3600
+COOKIE, VALIDADE = "buonoracp", 30 * 24 * 3600
 
 
 def _senha():
@@ -110,6 +110,7 @@ def destaques(con=Depends(db)):
           ON e.nome_n = CASE WHEN o.tipo IN ('CRI','CRA','OUTROS TITULOS DE SECURITIZACA') THEN o.devedor_n ELSE o.emissor_n END
         WHERE o.tipo IN ('DEB','NC','NOTAS PROMISSORIAS','CRI','CRA','OUTROS TITULOS DE SECURITIZACA')
           AND o.data >= ?
+          AND UPPER(COALESCE(o.status,'')) NOT IN ('REGISTRO CADUCADO','OFERTA REVOGADA','REQUERIMENTO EXPIRADO')
         GROUP BY e.grupo ORDER BY SUM(o.volume) DESC LIMIT 18""",
         (time.strftime("%Y-%m-%d", time.localtime(time.time() - 730 * 86400)),))
     return [dict(r) for r in rows]

@@ -82,9 +82,16 @@ def test_fluxo(con, tmp_path, monkeypatch):
     assert set(cods) == {"CRAG13", "CRA0260012K"}                # debênture + CRA pelo devedor
     assert cods["CRA0260012K"]["veiculo"].startswith("Horizonte")
     assert cods["CRA0260012K"]["ultimo_negocio"]["taxa"] == 7.70
+    assert all(o["situacao"] in ("vigente", "a_confirmar") for o in r["ofertas_cvm"])   # recentes, sem vencimento na CVM
+    from lastro.consulta import situacao
+    assert situacao({"vencimento": "2020-01-01"}, "2026-12-14") == "vencida"
+    assert situacao({"vencimento": "2030-01-01"}, "2026-12-14") == "vigente"
+    assert situacao({"data": "2010-01-01"}, "2026-12-14") == "antiga"
+    assert situacao({"status": "Registro Caducado", "vencimento": "2030-01-01"}, "2026-12-14") == "nao_ocorreu"
     tipos = sorted(o["tipo"] for o in r["ofertas_cvm"])
     assert tipos == ["CRA", "DEB", "DEB"]                        # 2 debêntures (S.A. + Trading) + CRA via securitizadora
     cra = next(o for o in r["ofertas_cvm"] if o["tipo"] == "CRA")
+    assert cra["lei_12431"] is True                                # Titulo_incentivado = S
     assert cra["cnpj_devedor"] == "12345678000190" and cra["emissor"].startswith("HORIZONTE")
 
     assert consulta.empresa(con, "Cerrado Agro Trading")["grupo"] == "CERRADO"   # qualquer razão social leva ao grupo

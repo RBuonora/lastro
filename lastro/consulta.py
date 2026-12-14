@@ -9,11 +9,30 @@
 """
 import argparse
 import json
+from datetime import date, timedelta
 
 from .db import conectar
 from .util import norm_nome, so_digitos
 
 SECURIT = ("CRI", "CRA", "OUTROS TITULOS DE SECURITIZACA")
+NAO_OCORREU = ("REGISTRO CADUCADO", "OFERTA REVOGADA", "REQUERIMENTO EXPIRADO")   # oferta que não aconteceu
+JANELA_SEM_VENC = 10   # anos: sem vencimento informado e emitida há mais que isso -> provavelmente vencida
+
+
+def situacao(o, hoje=None):
+    """vigente | vencida | a_confirmar (sem vencimento, recente) | antiga (sem vencimento, velha) | nao_ocorreu"""
+    hoje = hoje or date.today().isoformat()
+    if (o.get("status") or "").upper() in NAO_OCORREU:
+        return "nao_ocorreu"
+    v = (o.get("vencimento") or "")[:10]
+    if v:
+        return "vencida" if v < hoje else "vigente"
+    corte = (date.fromisoformat(hoje) - timedelta(days=365 * JANELA_SEM_VENC)).isoformat()
+    return "a_confirmar" if (o.get("data") or "") >= corte else "antiga"
+
+
+def incentivada(o):
+    return str(o.get("incentivada") or "").strip().upper()[:1] == "S"
 DIRETOS = ("DEB", "NC", "NOTAS PROMISSORIAS")
 
 
@@ -75,6 +94,11 @@ def grupo(con, nome_grupo):
             WHERE (tipo IN ({_ph(DIRETOS)}) AND emissor_n IN ({_ph(nomes)}))
                OR (tipo IN ({_ph(SECURIT)}) AND devedor_n IN ({_ph(nomes)}))
             ORDER BY data DESC""", SECURIT + DIRETOS + tuple(nomes) + SECURIT + tuple(nomes)))
+    hoje = date.today().isoformat()
+    for o in ofertas:
+        o["situacao"] = situacao(o, hoje)
+        o["lei_12431"] = incentivada(o)
+    ofertas = [o for o in ofertas if o["situacao"] != "nao_ocorreu"]
     papeis = {}
     for m in _dicts(con.execute(f"SELECT * FROM mapa_risco WHERE devedor_n IN ({_ph(nomes)})", nomes)):
         papeis[m["codigo_if"]] = dict(codigo_if=m["codigo_if"], tipo=m["tipo"], veiculo=m["veiculo"], risco=m["devedor"],

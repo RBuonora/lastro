@@ -1,4 +1,4 @@
-# Lastro — backend (v0.1)
+# Buonora CP — crédito privado por grupo econômico
 
 Coleta diária de dados de crédito privado e consulta por empresa, com CRI/CRA atribuídos ao **devedor**, não à securitizadora.
 

@@ -1,4 +1,4 @@
-name: Lastro - diagnostico
+name: Buonora CP - diagnostico
 on:
   workflow_dispatch:
     inputs:

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Lastro – crédito privado</title>
+<title>Buonora CP – crédito privado</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -34,7 +34,7 @@ button,input{font:inherit;color:inherit}
 </style>
 <section id="login" hidden>
   <form id="fl">
-    <div class="logo" style="font-weight:800;font-size:22px;display:flex;gap:8px;align-items:center"><i style="width:22px;height:22px;background:#ffd84a;border-radius:5px;display:inline-block;box-shadow:inset 0 -7px 0 #101418"></i>Lastro</div>
+    <div class="logo" style="font-weight:800;font-size:22px;display:flex;gap:8px;align-items:center"><i style="width:22px;height:22px;background:#ffd84a;border-radius:5px;display:inline-block;box-shadow:inset 0 -7px 0 #101418"></i>Buonora CP</div>
     <h1>Crédito privado por grupo econômico</h1>
     <input id="senha" type="password" autocomplete="current-password" placeholder="Senha da mesa" aria-label="Senha" required>
     <button>Entrar</button>
@@ -60,7 +60,7 @@ header .wrap{display:flex;gap:16px;align-items:center;min-height:68px;flex-wrap:
 .sair{border:1px solid var(--line);background:none;border-radius:8px;padding:8px 12px;min-height:44px;cursor:pointer;color:var(--mut);font-weight:600}
 </style>
 <header><div class="wrap">
-  <button class="logo" id="home" aria-label="Início"><i></i>Lastro</button>
+  <button class="logo" id="home" aria-label="Início"><i></i>Buonora CP</button>
   <div class="sbox">
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="7" r="5"/><path d="M11 11l4 4"/></svg>
     <input id="q" autocomplete="off" placeholder="Grupo, razão social, CNPJ ou securitizadora" aria-label="Buscar">
@@ -86,7 +86,7 @@ header .wrap{display:flex;gap:16px;align-items:center;min-height:68px;flex-wrap:
 </style>
 <section class="hhero"><div class="wrap">
   <h1>Todo o risco de um grupo, numa página</h1>
-  <p>Debêntures, notas comerciais, CRI e CRA reunidos por grupo econômico. CRI e CRA entram pelo devedor do lastro, não pela securitizadora. Fonte: CVM, atualizada todo dia útil.</p>
+  <p>Debêntures, CRI e CRA reunidos por grupo econômico, separados por instrumento. CRI e CRA entram pelo devedor do lastro, não pela securitizadora. Fonte: CVM, atualizada todo dia útil.</p>
 </div></section>
 <section class="wrap dest">
   <h2>Quem mais emitiu nos últimos 24 meses</h2>
@@ -142,32 +142,40 @@ h2{font-size:22px;margin-bottom:12px;letter-spacing:-.01em}
 </section>
 
 <style>
-.emh{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.emh{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin:8px 0 6px}
 .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex-wrap:wrap}
 .seg button{border:0;background:none;padding:8px 14px;min-height:44px;cursor:pointer;font-weight:600;color:var(--mut)}
 .seg button.on{background:var(--ink);color:var(--bg)}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}
+.nav a{font-size:14px;font-weight:700;color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+.nav a span{color:var(--mut);font-weight:600}
+.blk{padding-top:22px;scroll-margin-top:80px}
+.bh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:2px solid var(--c);padding-bottom:8px}
+.bh h3{font-size:20px}.bh .meta b{color:var(--ink)}
+.chip{border:1px solid var(--line);background:none;border-radius:999px;padding:6px 12px;min-height:36px;cursor:pointer;font-weight:700;font-size:13px;color:var(--mut)}
+.chip.on{background:var(--y);color:var(--yi);border-color:var(--yi)}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th{font-size:13px;color:var(--mut);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
 td.n,th.n{text-align:right}
-#tb tbody tr{cursor:pointer}#tb tbody tr:hover{background:var(--soft)}
+.tb tbody tr[data-i]{cursor:pointer}.tb tbody tr[data-i]:hover{background:var(--soft)}
 tr.sel{background:var(--soft);box-shadow:inset 3px 0 0 var(--y)}
-.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:5px;color:#fff;background:var(--c)}
 .via{display:block;font-size:12px;color:var(--mut)}
+.inc{display:inline-block;font-size:12px;font-weight:800;padding:1px 7px;border-radius:5px;background:var(--y);color:var(--yi);white-space:nowrap}
+.conf{display:block;font-size:12px;color:var(--mut)}
+tr.velha td{color:var(--mut)}
 .det td{background:var(--soft);cursor:default;font-size:14px}
 .det dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0}
 .det dt{color:var(--mut)}.det dd{margin:0;white-space:pre-line}
+.vazio{color:var(--mut);font-size:14px;padding:12px 0}
 </style>
-<section class="wrap" style="padding:8px 20px 60px">
+<section class="wrap" style="padding-bottom:60px">
   <div class="emh">
     <div><h2 style="margin:0">Emissões</h2><span class="meta" id="emcount"></span></div>
-    <div class="seg" id="seg" role="group" aria-label="Filtrar tipo"></div>
+    <div class="seg" id="sit" role="group" aria-label="Situação"><button data-s="vig" class="on">Vigentes</button><button data-s="all">Todas, inclusive vencidas</button></div>
   </div>
-  <div class="scroll"><table class="stack" id="tb">
-    <thead><tr><th>Data</th><th>Tipo</th><th>Risco (razão social)</th><th>Emissão / série</th><th class="n">Vencimento</th><th class="n">Volume</th><th>Remuneração</th><th>Garantia</th></tr></thead>
-    <tbody></tbody>
-  </table></div>
-  <p class="meta" id="more"></p>
+  <nav class="nav" id="nav"></nav>
+  <div id="blocos"></div>
 </section>
 </main>
 </div>
@@ -226,38 +234,54 @@ function avisoSec(r){limparRota();vista('home');$('#dmeta').textContent=r.aviso.
 function ir(g){location.hash='g-'+encodeURIComponent(g).replace(/%20/g,'-')}
 
 /* grupo */
-let G=null,flt='ALL',aberta=null,lim=60;
-async function abrir(g){vista('grp');$('#gnome').textContent=titulo(g);$('#gsub').textContent='Carregando…';$('#tb tbody').innerHTML='';
+let G=null,aberta=null;
+async function abrir(g){vista('grp');$('#gnome').textContent=titulo(g);$('#gsub').textContent='Carregando…';$('#blocos').innerHTML='';
   try{G=await api('grupo/'+encodeURIComponent(g));}catch(e){return}
-  flt='ALL';aberta=null;lim=60;render()}
-function render(){const o=G.ofertas_cvm,e=G.entidades;
+  aberta=null;so12431=false;render()}
+function render(){const oa=G.ofertas_cvm,e=G.entidades;const o=oa.filter(visivel);
   const vol=o.reduce((a,x)=>a+(x.volume||0),0);const ult=o.find(x=>x.data);
   $('#gsub').textContent=e[0]?titulo(e[0].nome)+(e.length>1?' e mais '+(e.length-1):''):'';
-  $('#kpis').innerHTML=[['Razões sociais',e.length],['Emissões',o.length],['Volume ofertado',brl(vol)],['Última emissão',ult?dt(ult.data):'—']].map(([k,v])=>'<div><small>'+k+'</small><strong class="num">'+esc(v)+'</strong></div>').join('');
+  $('#kpis').innerHTML=[['Razões sociais',e.length],[sit==='vig'?'Emissões vigentes':'Emissões',o.length],[sit==='vig'?'Volume vigente':'Volume ofertado',brl(vol)],['Última emissão',(oa.find(x=>x.data)||{}).data?dt(oa.find(x=>x.data).data):'—']].map(([k,v])=>'<div><small>'+k+'</small><strong class="num">'+esc(v)+'</strong></div>').join('');
   const por={};o.forEach(x=>por[x.tipo]=(por[x.tipo]||0)+(x.volume||0));const ks=Object.keys(por).sort((a,b)=>por[b]-por[a]);
-  $('#mix').innerHTML='<b>Composição do volume por instrumento</b><div class="bar">'+ks.map(k=>'<i style="width:'+(100*por[k]/(vol||1)).toFixed(2)+'%;background:'+tcor(k)+'"></i>').join('')+'</div><ul>'+ks.map(k=>'<li style="--c:'+tcor(k)+'"><span>'+tnome(k)+'</span><b class="num">'+brl(por[k])+' · '+Math.round(100*por[k]/(vol||1))+'%</b></li>').join('')+'</ul>';
-  const anos={};o.forEach(x=>{const a=(x.data||'').slice(0,4);if(a>='2005'){anos[a]=anos[a]||{};anos[a][x.tipo]=(anos[a][x.tipo]||0)+(x.volume||0)}});
+  $('#mix').innerHTML='<b>'+(sit==='vig'?'Composição do volume vigente':'Composição do volume')+'</b><div class="bar">'+ks.map(k=>'<i style="width:'+(100*por[k]/(vol||1)).toFixed(2)+'%;background:'+tcor(k)+'"></i>').join('')+'</div><ul>'+ks.map(k=>'<li style="--c:'+tcor(k)+'"><span>'+tnome(k)+'</span><b class="num">'+brl(por[k])+' · '+Math.round(100*por[k]/(vol||1))+'%</b></li>').join('')+'</ul>';
+  const anos={};oa.forEach(x=>{const a=(x.data||'').slice(0,4);if(a>='2005'){anos[a]=anos[a]||{};anos[a][x.tipo]=(anos[a][x.tipo]||0)+(x.volume||0)}});
   const ys=Object.keys(anos).sort().slice(-10).reverse();const tot=y=>Object.values(anos[y]).reduce((a,b)=>a+b,0);const mx=Math.max(...ys.map(tot),1);
   $('#anos').innerHTML=ys.length?ys.map(y=>'<div class="r"><span class="num">'+y+'</span><div class="st" style="width:'+(100*tot(y)/mx).toFixed(1)+'%">'+Object.entries(anos[y]).map(([t,v])=>'<i title="'+esc(tnome(t))+'" style="width:'+(100*v/(tot(y)||1)).toFixed(1)+'%;background:'+tcor(t)+'"></i>').join('')+'</div><span class="num" style="text-align:right">'+brl(tot(y))+'</span></div>').join(''):'<p class="meta">Sem emissões desde 2005.</p>';
   $('#ents').innerHTML=e.map(x=>'<div class="r"><span>'+esc(titulo(x.nome))+'</span><b class="num">'+brl(x.vol)+'</b><small>'+esc([x.cnpj?fmtCnpj(x.cnpj):'CNPJ não informado',x.papeis==='devedor'?'devedor de CRI/CRA':x.papeis.includes('devedor')?'emissor e devedor':'emissor',x.origem==='manual'?'regra manual':''].filter(Boolean).join(' · '))+'</small></div>').join('');
-  const tipos=['ALL',...ks];$('#seg').innerHTML=tipos.map(t=>'<button data-f="'+esc(t)+'" class="'+(t===flt?'on':'')+'">'+(t==='ALL'?'Todas':esc(tcurto(t)))+'</button>').join('');
   tabela()}
 const fmtCnpj=c=>{const d=String(c).replace(/\D/g,'').padStart(14,'0');return d.slice(0,2)+'.'+d.slice(2,5)+'.'+d.slice(5,8)+'/'+d.slice(8,12)+'-'+d.slice(12)};
-function tabela(){const rows=G.ofertas_cvm.map((x,i)=>[x,i]).filter(([x])=>flt==='ALL'||x.tipo===flt);
-  $('#emcount').textContent=rows.length+' de '+G.ofertas_cvm.length+' · fonte CVM (ofertas públicas)';
-  $('#tb tbody').innerHTML=rows.slice(0,lim).map(([x,i])=>{
-    const linha='<tr data-i="'+i+'" tabindex="0" class="'+(i===aberta?'sel':'')+'"><td class="num">'+dt(x.data)+'</td><td><span class="tag" style="--c:'+tcor(x.tipo)+'">'+esc(tcurto(x.tipo))+'</span></td>'+
-      '<td><b>'+esc(titulo(x.risco))+'</b>'+(SEC.has(x.tipo)?'<span class="via">via '+esc(titulo(x.emissor))+'</span>':'')+'</td>'+
-      '<td>'+esc([x.emissao&&x.emissao+'ª emissão',x.serie&&x.serie!=='Série Única'&&x.serie!=='Única'?'série '+x.serie:''].filter(Boolean).join(' · ')||'—')+'</td>'+
-      '<td class="n num">'+dt(x.vencimento)+'</td><td class="n num">'+brl(x.volume)+'</td><td>'+esc(rem(x))+'</td><td>'+esc(x.especie&&x.especie!=='Não Aplicável'?titulo(x.especie):'—')+(/^s/i.test(x.incentivada||'')?'<span class="via">incentivada</span>':'')+'</td></tr>';
-    return linha+(i===aberta?detalhe(x):'')}).join('');
-  $('#more').innerHTML=rows.length>lim?'<button class="sair" id="mais">Mostrar mais '+Math.min(60,rows.length-lim)+'</button>':''}
-function detalhe(x){const it=[['Emissor legal',titulo(x.emissor)+(x.cnpj_emissor?' · '+fmtCnpj(x.cnpj_emissor):'')],SEC.has(x.tipo)&&['Devedor (CVM)',x.devedor_texto||x.devedor],x.lastro&&['Lastro',x.lastro],x.garantias&&['Garantias',x.garantias],x.lider&&['Coordenador líder',titulo(x.lider)],x.status&&['Status',x.status]].filter(Boolean);
-  return '<tr class="det"><td colspan="8"><dl>'+it.map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl></td></tr>'}
-$('#tb tbody').addEventListener('click',e=>{const r=e.target.closest('tr[data-i]');if(!r)return;const i=+r.dataset.i;aberta=aberta===i?null:i;tabela()});
-$('#tb tbody').addEventListener('keydown',e=>{const r=e.target.closest('tr[data-i]');if(r&&e.key==='Enter'){const i=+r.dataset.i;aberta=aberta===i?null:i;tabela()}});
-$('#seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;flt=b.dataset.f;aberta=null;lim=60;document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));tabela()});
-$('#more').addEventListener('click',e=>{if(e.target.id==='mais'){lim+=60;tabela()}});
+const ORDEM=['DEB','CRI','CRA','NC','NOTAS PROMISSORIAS','OUTROS TITULOS DE SECURITIZACA'];
+const TIT={DEB:'Debêntures',CRI:'CRI',CRA:'CRA',NC:'Notas comerciais','NOTAS PROMISSORIAS':'Notas promissórias','OUTROS TITULOS DE SECURITIZACA':'Outros títulos de securitização'};
+let sit='vig',so12431=false;
+const visivel=x=>sit==='all'||x.situacao==='vigente'||x.situacao==='a_confirmar';
+function vencCel(x){if(x.vencimento)return dt(x.vencimento)+(x.situacao==='vencida'?'<span class="conf">vencida</span>':'');return '—<span class="conf">'+(x.situacao==='antiga'?'provável vencida':'a confirmar')+'</span>'}
+function tabela(){const todas=G.ofertas_cvm.map((x,i)=>[x,i]);const vis=todas.filter(([x])=>visivel(x));
+  const nv=todas.filter(([x])=>x.situacao==='vigente').length,nc=todas.filter(([x])=>x.situacao==='a_confirmar').length;
+  $('#emcount').textContent=(sit==='vig'?vis.length+' vigentes ('+nv+' com vencimento confirmado, '+nc+' a confirmar)':todas.length+' emissões')+' · fonte CVM';
+  const tipos=ORDEM.filter(t=>vis.some(([x])=>x.tipo===t)).concat([...new Set(vis.map(([x])=>x.tipo))].filter(t=>!ORDEM.includes(t)));
+  $('#nav').innerHTML=tipos.map(t=>{const r=vis.filter(([x])=>x.tipo===t);return '<a href="#b-'+esc(tcurto(t))+'" data-b="'+esc(tcurto(t))+'">'+esc(TIT[t]||tnome(t))+' <span>'+r.length+'</span></a>'}).join('');
+  $('#blocos').innerHTML=tipos.length?tipos.map(t=>bloco(t,vis.filter(([x])=>x.tipo===t))).join(''):'<p class="vazio">Nenhuma emissão vigente encontrada. Veja “Todas, inclusive vencidas”.</p>'}
+function bloco(t,rows){const sec=SEC.has(t),deb=t==='DEB';
+  const n12=rows.filter(([x])=>x.lei_12431).length;if(deb&&so12431)rows=rows.filter(([x])=>x.lei_12431);
+  const vol=rows.reduce((a,[x])=>a+(x.volume||0),0);
+  const head='<tr><th>Data</th><th>'+(sec?'Devedor (risco)':'Razão social')+'</th><th>Emissão / série</th><th class="n">Vencimento</th><th class="n">Volume</th><th>Remuneração</th><th>'+(sec?'Lastro':'Garantia')+'</th>'+(deb?'<th>Lei 12.431</th>':'')+'</tr>';
+  const cols=deb?8:7;
+  const body=rows.map(([x,i])=>{const l='<tr data-i="'+i+'" tabindex="0" class="'+(i===aberta?'sel ':'')+(x.situacao==='vencida'||x.situacao==='antiga'?'velha':'')+'"><td class="num">'+dt(x.data)+'</td>'+
+    '<td><b>'+esc(titulo(x.risco))+'</b>'+(sec?'<span class="via">via '+esc(titulo(x.emissor))+'</span>':'')+'</td>'+
+    '<td>'+esc([x.emissao&&x.emissao+'ª emissão',x.serie&&!/^(série )?única$/i.test(x.serie)?'série '+x.serie:''].filter(Boolean).join(' · ')||'—')+'</td>'+
+    '<td class="n num">'+vencCel(x)+'</td><td class="n num">'+brl(x.volume)+'</td><td>'+esc(rem(x))+'</td>'+
+    '<td>'+esc(sec?(x.lastro?String(x.lastro).slice(0,60):'—'):(x.especie&&x.especie!=='Não Aplicável'?titulo(x.especie):'—'))+'</td>'+
+    (deb?'<td>'+(x.lei_12431?'<span class="inc">12.431</span>':'')+'</td>':'')+'</tr>';
+    return l+(i===aberta?detalhe(x,cols):'')}).join('');
+  return '<div class="blk" id="b-'+esc(tcurto(t))+'"><div class="bh" style="--c:'+tcor(t)+'"><h3>'+esc(TIT[t]||tnome(t))+'</h3><span class="meta"><b>'+rows.length+'</b> '+(rows.length===1?'emissão':'emissões')+' · <b>'+brl(vol)+'</b></span>'+
+    (deb&&n12?'<button class="chip'+(so12431?' on':'')+'" data-12431>Só 12.431 ('+n12+')</button>':'')+'</div>'+
+    '<div class="scroll"><table class="stack tb"><thead>'+head+'</thead><tbody>'+(body||'<tr><td colspan="'+cols+'" class="vazio">Nada com esse filtro.</td></tr>')+'</tbody></table></div></div>'}
+function detalhe(x,cols){const it=[['Emissor legal',titulo(x.emissor)+(x.cnpj_emissor?' · '+fmtCnpj(x.cnpj_emissor):'')],SEC.has(x.tipo)&&['Devedor (CVM)',x.devedor_texto||x.devedor],x.lastro&&['Lastro',x.lastro],x.garantias&&['Garantias',x.garantias],x.lider&&['Coordenador líder',titulo(x.lider)],x.status&&['Status',x.status],['Lei 12.431',x.lei_12431?'Sim (incentivada)':'Não informado como incentivada'],!x.vencimento&&['Vencimento','Não informado pela CVM nesta oferta (ofertas pela Res. 160 não trazem vencimento).']].filter(Boolean);
+  return '<tr class="det"><td colspan="'+cols+'"><dl>'+it.map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl></td></tr>'}
+$('#blocos').addEventListener('click',e=>{if(e.target.closest('[data-12431]')){so12431=!so12431;tabela();return}const r=e.target.closest('tr[data-i]');if(!r)return;const i=+r.dataset.i;aberta=aberta===i?null:i;tabela()});
+$('#blocos').addEventListener('keydown',e=>{const r=e.target.closest('tr[data-i]');if(r&&e.key==='Enter'){const i=+r.dataset.i;aberta=aberta===i?null:i;tabela()}});
+$('#sit').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sit=b.dataset.s;aberta=null;document.querySelectorAll('#sit button').forEach(x=>x.classList.toggle('on',x===b));render()});
+$('#nav').addEventListener('click',e=>{const a=e.target.closest('a[data-b]');if(!a)return;e.preventDefault();document.getElementById('b-'+a.dataset.b)?.scrollIntoView({behavior:'smooth'})});
 
 /* rota */
 function rota(){const h=location.hash.slice(1);if(h.startsWith('g-'))abrir(decodeURIComponent(h.slice(2).replace(/-/g,'%20')));else home()}
