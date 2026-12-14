@@ -115,7 +115,25 @@ def destaques(con=Depends(db)):
     return [dict(r) for r in rows]
 
 
-# A Vercel pode entregar o caminho com ou sem o prefixo /api: aceita os dois.
+# A Vercel entrega tudo como /api/index; o caminho original vem em ?__rota= (vercel.json).
+from urllib.parse import parse_qsl, urlencode  # noqa: E402
+
+
+class RotaVercel:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"].rstrip("/") == "/api/index":
+            qs = parse_qsl(scope.get("query_string", b"").decode(), keep_blank_values=True)
+            rota = next((v for k, v in qs if k == "__rota"), None)
+            if rota is not None:
+                scope = dict(scope, path="/api/" + rota.lstrip("/"), raw_path=("/api/" + rota.lstrip("/")).encode(),
+                             query_string=urlencode([(k, v) for k, v in qs if k != "__rota"]).encode())
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(RotaVercel)
 app.include_router(r, prefix="/api")
 app.include_router(r)
 
