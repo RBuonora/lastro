@@ -1,0 +1,169 @@
+"""Perfil de cada grupo: setor (CNAE), sede, abertura, porte e resumo (Wikipédia), + concorrentes.
+
+- Setor: CNAE principal da razão social de maior volume do grupo que tenha cadastro na Receita.
+  Holdings (CNAE 6461/6462/6463) só são usadas se o grupo não tiver outra empresa operacional.
+- Resumo: verbete da Wikipédia em português (CC BY-SA), só quando o verbete é de fato da empresa.
+  Ajuste manual em resumos.csv (grupo;titulo_wikipedia ou "-" para não mostrar).
+- Concorrentes: grupos com a mesma subclasse CNAE; completa com a mesma classe e depois o mesmo grupo CNAE.
+  Ajuste manual em concorrentes.csv (grupo;concorrente ou -concorrente para tirar).
+
+    python -m lastro.perfis
+"""
+import io
+import re
+import time
+from datetime import date
+from pathlib import Path
+
+import requests
+
+from .db import conectar, upsert
+from .util import ler_texto, norm_nome, sniff_sep
+
+RAIZ = Path(__file__).resolve().parent.parent
+HOLDING = ("6461", "6462", "6463")
+UA = {"User-Agent": "BuonoraCP/1.0 (ferramenta interna de credito; github.com/RBuonora)"}
+WIKI_API = "https://pt.wikipedia.org/w/api.php"
+WIKI_SUM = "https://pt.wikipedia.org/api/rest_v1/page/summary/"
+PALAVRAS_EMPRESA = re.compile(r"\b(empresa|companhia|grupo|holding|concession[aá]ria|banco|incorporadora|construtora|fabricante|"
+                              r"rede|operadora|multinacional|varejista|distribuidora|produtora|cooperativa|s\.a\.|"
+                              r"transmissora|geradora|frigor[ií]fico|locadora|seguradora|operador|conglomerado|ind[uú]stria)\b", re.I)
+
+
+def _csv(nome):
+    p = RAIZ / nome
+    if not p.exists():
+        return []
+    txt = ler_texto(p.read_bytes())
+    sep = sniff_sep(txt)
+    linhas = [l.split(sep) for l in txt.splitlines()[1:] if l.strip()]
+    return [[c.strip() for c in l] for l in linhas if len(l) >= 2]
+
+
+def calcular_setores(con):
+    rows = [dict(r) for r in con.execute("""
+        SELECT e.grupo, e.vol, i.* FROM entidades e JOIN cnpj_info i ON i.cnpj = e.cnpj
+        WHERE e.cnpj IS NOT NULL ORDER BY e.grupo, e.vol DESC""")]
+    por_grupo = {}
+    for r in rows:
+        por_grupo.setdefault(r["grupo"], []).append(r)
+    antigos = {r["grupo"]: dict(r) for r in con.execute("SELECT grupo, resumo, resumo_titulo, resumo_url, resumo_data FROM grupo_perfil")}
+    linhas = []
+    for g, ents in por_grupo.items():
+        oper = [e for e in ents if not (e["cnae"] or "").startswith(HOLDING)]
+        ref = (oper or ents)[0]
+        abert = min((e["abertura"] for e in ents if e["abertura"]), default=None)
+        a = antigos.get(g, {})
+        linhas.append((g, ref["cnpj"], ref["cnae"], ref["cnae_desc"], ref["uf"], ref["municipio"], abert, ref["porte"],
+                       ref["capital_social"], a.get("resumo"), a.get("resumo_titulo"), a.get("resumo_url"), a.get("resumo_data")))
+    cols = ["grupo", "cnpj_ref", "cnae", "cnae_desc", "uf", "municipio", "abertura", "porte", "capital_social",
+            "resumo", "resumo_titulo", "resumo_url", "resumo_data"]
+    upsert(con, "grupo_perfil", cols, linhas)
+    return len(linhas)
+
+
+# ---------- Wikipédia ----------
+def _get(url, **params):
+    for tentativa in range(3):
+        r = requests.get(url, params=params or None, headers=UA, timeout=20)
+        if r.status_code == 429:
+            time.sleep(5 * (tentativa + 1))
+            continue
+        return r
+    return r
+
+
+def verbete(titulo):
+    r = _get(WIKI_SUM + requests.utils.quote(titulo.replace(" ", "_"), safe=""))
+    if r.status_code != 200:
+        return None
+    j = r.json()
+    if j.get("type") != "standard" or not j.get("extract"):
+        return None
+    return dict(titulo=j.get("title"), resumo=j["extract"], url=j.get("content_urls", {}).get("desktop", {}).get("page"))
+
+
+def casa(grupo, nome_ref, v):
+    """O verbete é da empresa? Título contém a palavra do grupo e o texto fala de empresa."""
+    tit = set(norm_nome(v["titulo"]).split())
+    toks = [t for t in grupo.split() if len(t) > 2][:2] or grupo.split()[:1]
+    return all(t in tit for t in toks) and bool(PALAVRAS_EMPRESA.search(v["resumo"][:400]))
+
+
+def buscar_wikipedia(grupo, nome_ref):
+    termo = re.sub(r"\b(S\.?A\.?|S/A|LTDA\.?)\b", "", nome_ref or grupo, flags=re.I).strip(" .-")
+    for q in (f"{grupo.title()} empresa", termo):
+        r = _get(WIKI_API, action="query", list="search", srsearch=q, srlimit=4, format="json", srnamespace=0)
+        if r.status_code != 200:
+            continue
+        for h in r.json().get("query", {}).get("search", []):
+            v = verbete(h["title"])
+            if v and casa(grupo, nome_ref, v):
+                return v
+            time.sleep(0.2)
+    return None
+
+
+def atualizar_resumos(con, limite=150, idade_dias=120):
+    manual = {norm_nome(g): t for g, t in _csv("resumos.csv")}
+    hoje = date.today().isoformat()
+    corte = date.fromordinal(date.today().toordinal() - idade_dias).isoformat()
+    alvos = [dict(r) for r in con.execute("""
+        SELECT p.grupo, MAX(p.resumo_titulo) AS titulo, MAX(p.resumo_data) AS resumo_data, SUM(e.vol) AS vol,
+               (SELECT e2.nome FROM entidades e2 WHERE e2.grupo = p.grupo ORDER BY e2.vol DESC LIMIT 1) AS nome_ref
+        FROM grupo_perfil p JOIN entidades e ON e.grupo = p.grupo
+        GROUP BY p.grupo ORDER BY SUM(e.vol) DESC""")]
+    feitos = achados = 0
+    for a in alvos:
+        g, t = a["grupo"], manual.get(a["grupo"])
+        recente = (a["resumo_data"] or "") >= corte
+        if recente and (t is None or (t == "-" and not a["titulo"]) or t == a["titulo"]):
+            continue
+        if feitos >= limite:
+            break
+        feitos += 1
+        v = None if t == "-" else (verbete(t) if t else buscar_wikipedia(g, a["nome_ref"]))
+        achados += bool(v)
+        con.execute("UPDATE grupo_perfil SET resumo=?, resumo_titulo=?, resumo_url=?, resumo_data=? WHERE grupo=?",
+                    (v and v["resumo"][:1500], v and v["titulo"], v and v["url"], hoje, g))
+        con.commit()
+        time.sleep(0.3)
+    return feitos, achados
+
+
+# ---------- Concorrentes ----------
+def concorrentes(con, grupo, n=8):
+    p = con.execute("SELECT cnae FROM grupo_perfil WHERE grupo=?", (grupo,)).fetchone()
+    manual = _csv("concorrentes.csv")
+    tirar = {norm_nome(c[1:]) for g, c in manual if norm_nome(g) == grupo and c.startswith("-")}
+    por = [norm_nome(c) for g, c in manual if norm_nome(g) == grupo and not c.startswith("-")]
+    out, vistos = [], {grupo} | tirar
+
+    def add(rows, nivel):
+        for r in rows:
+            if r["grupo"] not in vistos and len(out) < n:
+                vistos.add(r["grupo"])
+                out.append(dict(r, nivel=nivel))
+
+    base = """SELECT p.grupo, p.cnae, p.cnae_desc, p.uf, SUM(e.vol) AS volume, SUM(e.n) AS ofertas
+              FROM grupo_perfil p JOIN entidades e ON e.grupo = p.grupo WHERE {w} GROUP BY p.grupo, p.cnae, p.cnae_desc, p.uf
+              ORDER BY SUM(e.vol) DESC LIMIT 30"""
+    if por:
+        add([dict(r) for r in con.execute(base.format(w=f"p.grupo IN ({','.join('?' * len(por))})"), por)], "manual")
+    if p and p["cnae"]:
+        c = p["cnae"]
+        add([dict(r) for r in con.execute(base.format(w="p.cnae = ?"), (c,))], "mesma atividade")
+        add([dict(r) for r in con.execute(base.format(w="p.cnae LIKE ?"), (c[:5] + "%",))], "atividade próxima")
+        add([dict(r) for r in con.execute(base.format(w="p.cnae LIKE ?"), (c[:3] + "%",))], "mesmo segmento")
+    return out
+
+
+def rodar(con=None, limite_wiki=150):
+    con = con or conectar()
+    n = calcular_setores(con)
+    f, a = atualizar_resumos(con, limite_wiki)
+    print(f"perfis: {n} grupos com setor | wikipédia: {f} consultados, {a} com verbete")
+
+
+if __name__ == "__main__":
+    rodar()

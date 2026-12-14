@@ -122,8 +122,25 @@ header .wrap{display:flex;gap:16px;align-items:center;min-height:68px;flex-wrap:
   </div>
   <div class="mix" id="mix"></div>
 </section>
-<div class="pend"><div class="wrap"><span><b>Em construção:</b></span><span>Ratings</span><span>Taxa indicativa ANBIMA</span><span>Últimos negócios B3</span><span>Parecer de crédito</span><span>Resumo e concorrentes</span></div></div>
+<div class="pend"><div class="wrap"><span><b>Em construção:</b></span><span>Ratings</span><span>Taxa indicativa ANBIMA</span><span>Últimos negócios B3</span><span>Parecer de crédito</span></div></div>
 
+<style>
+.sobre{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px;padding-block:26px 6px}
+@media(max-width:860px){.sobre{grid-template-columns:minmax(0,1fr)}}
+.sobre p{margin:0 0 10px;max-width:68ch}
+.fonte{font-size:13px;color:var(--mut)}.fonte a{color:inherit}
+.fatos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:14px}
+.fatos div{background:var(--soft);border-radius:10px;padding:8px 12px}
+.fatos small{display:block;color:var(--mut);font-size:12.5px}.fatos b{font-size:15px}
+.conc{display:grid}
+.conc button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:9px 4px;cursor:pointer;min-height:44px}
+.conc button:hover{background:var(--soft)}
+.conc small{grid-column:1/-1;color:var(--mut);font-size:12.5px}
+</style>
+<section class="wrap sobre">
+  <div><h2>Sobre o grupo</h2><div id="sobre"></div></div>
+  <div><h2>Concorrentes</h2><div class="conc" id="conc"></div></div>
+</section>
 <style>
 .g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;padding-block:24px}
 @media(max-width:860px){.g2{grid-template-columns:minmax(0,1fr)}}
@@ -248,7 +265,18 @@ function render(){const oa=G.ofertas_cvm,e=G.entidades;const o=oa.filter(visivel
   const ys=Object.keys(anos).sort().slice(-10).reverse();const tot=y=>Object.values(anos[y]).reduce((a,b)=>a+b,0);const mx=Math.max(...ys.map(tot),1);
   $('#anos').innerHTML=ys.length?ys.map(y=>'<div class="r"><span class="num">'+y+'</span><div class="st" style="width:'+(100*tot(y)/mx).toFixed(1)+'%">'+Object.entries(anos[y]).map(([t,v])=>'<i title="'+esc(tnome(t))+'" style="width:'+(100*v/(tot(y)||1)).toFixed(1)+'%;background:'+tcor(t)+'"></i>').join('')+'</div><span class="num" style="text-align:right">'+brl(tot(y))+'</span></div>').join(''):'<p class="meta">Sem emissões desde 2005.</p>';
   $('#ents').innerHTML=e.map(x=>'<div class="r"><span>'+esc(titulo(x.nome))+'</span><b class="num">'+brl(x.vol)+'</b><small>'+esc([x.cnpj?fmtCnpj(x.cnpj):'CNPJ não informado',x.papeis==='devedor'?'devedor de CRI/CRA':x.papeis.includes('devedor')?'emissor e devedor':'emissor',x.origem==='manual'?'regra manual':''].filter(Boolean).join(' · '))+'</small></div>').join('');
-  tabela()}
+  sobre();tabela()}
+const ano=d=>d?String(d).slice(0,4):'';
+function sobre(){const p=G.perfil;let h='';
+  if(p&&p.resumo)h+='<p>'+esc(p.resumo)+'</p><p class="fonte">Fonte: Wikipédia, verbete <a href="'+esc(/^https:/.test(p.resumo_url||'')?p.resumo_url:'#')+'" target="_blank" rel="noopener">'+esc(p.resumo_titulo||'')+'</a> (CC BY-SA). Texto reproduzido sem alteração.</p>';
+  else if(p&&p.cnae_desc)h+='<p>'+esc(titulo((G.entidades[0]||{}).nome||G.grupo))+' atua em <b>'+esc(p.cnae_desc.toLowerCase())+'</b>'+(p.municipio?', com sede em '+esc(titulo(p.municipio))+(p.uf?'/'+esc(p.uf):''):'')+(p.abertura?'. A empresa mais antiga do grupo foi aberta em '+ano(p.abertura):'')+'.</p><p class="fonte">Sem verbete na Wikipédia; resumo montado com o cadastro da Receita Federal.</p>';
+  else h+='<p class="meta">Cadastro da Receita ainda não carregado para este grupo (a base é atualizada mensalmente) ou o CNPJ não foi informado à CVM.</p>';
+  if(p&&p.cnae){const f=[['Setor (CNAE '+p.cnae.replace(/^(\d{4})(\d)(\d{2})$/,'$1-$2/$3')+')',p.cnae_desc],['Sede',p.municipio?titulo(p.municipio)+'/'+(p.uf||''):'—'],['Desde',ano(p.abertura)||'—'],['Porte (Receita)',p.porte||'—'],['Capital social',p.capital_social?brl(p.capital_social):'—']];
+    h+='<div class="fatos">'+f.map(([k,v])=>'<div><small>'+esc(k)+'</small><b>'+esc(v)+'</b></div>').join('')+'</div>'}
+  $('#sobre').innerHTML=h;
+  const c=G.concorrentes||[];
+  $('#conc').innerHTML=c.length?c.map(x=>'<button data-g="'+esc(x.grupo)+'"><b>'+esc(titulo(x.grupo))+'</b><span class="num">'+brl(x.volume)+'</span><small>'+esc([x.cnae_desc,x.nivel,x.uf].filter(Boolean).join(' · '))+'</small></button>').join('')+'<p class="fonte" style="margin-top:8px">Por setor (CNAE) e volume emitido desde 2005. Ajuste no <code>concorrentes.csv</code>.</p>':'<p class="meta">Sem concorrentes identificados ainda: depende do setor (CNAE) vindo da Receita.</p>'}
+$('#conc').addEventListener('click',e=>{const b=e.target.closest('button[data-g]');if(b)ir(b.dataset.g)});
 const fmtCnpj=c=>{const d=String(c).replace(/\D/g,'').padStart(14,'0');return d.slice(0,2)+'.'+d.slice(2,5)+'.'+d.slice(5,8)+'/'+d.slice(8,12)+'-'+d.slice(12)};
 const ORDEM=['DEB','CRI','CRA','NC','NOTAS PROMISSORIAS','OUTROS TITULOS DE SECURITIZACA'];
 const TIT={DEB:'Debêntures',CRI:'CRI',CRA:'CRA',NC:'Notas comerciais','NOTAS PROMISSORIAS':'Notas promissórias','OUTROS TITULOS DE SECURITIZACA':'Outros títulos de securitização'};

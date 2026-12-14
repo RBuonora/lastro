@@ -111,3 +111,53 @@ def test_fluxo(con, tmp_path, monkeypatch):
     b = consulta.buscar(con, "cerr")
     assert b[0]["tipo"] == "grupo" and b[0]["grupo"] == "CERRADO"
     assert any(x["tipo"] == "securitizadora" for x in consulta.buscar(con, "horizonte"))
+
+
+def _zip(path, nome_csv, linhas):
+    import zipfile
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(nome_csv, "\n".join(";".join(f'"{c}"' for c in l) for l in linhas).encode("latin-1"))
+
+
+def test_receita_perfis(con, tmp_path, monkeypatch):
+    from lastro import perfis, receita
+    con.execute("DELETE FROM cnpj_info"); con.execute("DELETE FROM grupo_perfil"); con.execute("DELETE FROM meta"); con.commit()
+    linhas = [("cerrado agro s.a.", "CERRADO AGRO", "12345678000190", "CERRADO", "auto", "emissor", 3, 1e9),
+              ("cerrado holding", "CERRADO HOLDING", "12345678000270", "CERRADO", "auto", "emissor", 1, 5e9),
+              ("planalto graos", "PLANALTO GRAOS", "22222222000122", "PLANALTO", "auto", "emissor", 2, 8e8),
+              ("vale verde", "VALE VERDE", "33333333000133", "VALE VERDE", "auto", "emissor", 1, 3e8),
+              ("outra coisa", "OUTRA COISA", "44444444000144", "OUTRA", "auto", "emissor", 1, 9e8)]
+    con.execute("DELETE FROM entidades"); con.commit()
+    from lastro.db import upsert
+    upsert(con, "entidades", ["nome_n", "nome", "cnpj", "grupo", "origem", "papeis", "n", "vol"], linhas)
+    fonte = tmp_path / "2026-11"; fonte.mkdir()
+    _zip(fonte / "Cnaes.zip", "F.CNAECSV", [("0115600", "Cultivo de soja"), ("4683400", "Comércio atacadista de defensivos"), ("6462000", "Holdings de instituições não-financeiras"), ("1011201", "Frigorífico")])
+    _zip(fonte / "Municipios.zip", "F.MUNICCSV", [("9701", "BRASILIA"), ("7107", "SAO PAULO")])
+    est = lambda c, cnae, uf, mun, ab: (c[:8], c[8:12], c[12:], "1", "FANTASIA", "02", "", "", "", "", ab, cnae, "", "", "", "", "", "", "", uf, mun)
+    _zip(fonte / "Estabelecimentos0.zip", "E0", [est("12345678000190", "0115600", "DF", "9701", "20050110"),
+                                                 est("12345678000270", "6462000", "SP", "7107", "19990301"),
+                                                 est("99999999000199", "0115600", "SP", "7107", "20200101")])
+    _zip(fonte / "Estabelecimentos1.zip", "E1", [est("22222222000122", "0115600", "GO", "9701", "20100101"),
+                                                 est("33333333000133", "0115600", "MT", "9701", "20120101"),
+                                                 est("44444444000144", "1011201", "SP", "7107", "20000101")])
+    _zip(fonte / "Empresas0.zip", "M0", [("12345678", "CERRADO AGRO S.A.", "2054", "10", "1.000.000,00", "05", ""),
+                                         ("22222222", "PLANALTO GRAOS LTDA", "2062", "49", "50000,00", "03", "")])
+    assert receita.rodar(con, fonte=str(fonte)) == 5               # 99999999 não é nosso: ignorado
+    assert receita.rodar(con, fonte=str(fonte)) == 0               # mesmo mês: não recarrega
+    i = con.execute("SELECT * FROM cnpj_info WHERE cnpj='12345678000190'").fetchone()
+    assert i["cnae_desc"] == "Cultivo de soja" and i["municipio"] == "BRASILIA" and i["porte"] == "Demais" and i["capital_social"] == 1000000.0
+
+    monkeypatch.setattr(perfis, "RAIZ", tmp_path)
+    (tmp_path / "concorrentes.csv").write_text("grupo;concorrente\nCERRADO;OUTRA\nCERRADO;-VALE VERDE\n", encoding="utf-8")
+    monkeypatch.setattr(perfis, "atualizar_resumos", lambda con, limite=0: (0, 0))
+    perfis.rodar(con)
+    p = con.execute("SELECT * FROM grupo_perfil WHERE grupo='CERRADO'").fetchone()
+    assert p["cnae"] == "0115600" and p["abertura"] == "1999-03-01"   # holding não define setor; abertura mais antiga
+    cs = perfis.concorrentes(con, "CERRADO")
+    assert [c["grupo"] for c in cs] == ["OUTRA", "PLANALTO"]           # manual primeiro; VALE VERDE removido
+    assert cs[1]["nivel"] == "mesma atividade"
+
+    v = dict(titulo="Rede D'Or São Luiz", resumo="A Rede D'Or São Luiz é uma empresa brasileira de hospitais.")
+    assert perfis.casa("REDE D OR SAO LUIZ", "REDE D OR", v)
+    assert not perfis.casa("REDE D OR SAO LUIZ", "REDE D OR", dict(titulo="Rede Globo", resumo="A Rede Globo é uma empresa de mídia."))
+    assert not perfis.casa("VALE", "VALE S.A.", dict(titulo="Vale do Paraíba", resumo="O Vale do Paraíba é uma região."))

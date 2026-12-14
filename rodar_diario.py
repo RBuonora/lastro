@@ -5,7 +5,7 @@ No GitHub Actions roda sozinho às 19h30 (dias úteis): .github/workflows/diario
 """
 import sys
 
-from lastro import b3_negocios, cvm_ofertas, grupos, mapa_risco
+from lastro import b3_negocios, cvm_ofertas, grupos, mapa_risco, perfis
 from lastro.db import conectar
 
 if __name__ == "__main__":
@@ -22,6 +22,11 @@ if __name__ == "__main__":
         print("mapa_risco:", mapa_risco.importar(con), "papéis")
     ent = grupos.reconstruir(con)
     print(f"grupos: {len(ent)} razões sociais em {ent.grupo.nunique()} grupos ({(ent.origem == 'manual').sum()} por regra manual)")
+    try:
+        perfis.rodar(con)
+    except Exception as e:  # Wikipédia fora do ar não derruba a carga
+        falhas.append(f"perfis: {e}")
+        print("perfis: falhou —", e)
     p = mapa_risco.pendentes(con)
     print(f"{len(p)} CRI/CRA negociados sem devedor mapeado → {mapa_risco.PEND}")
     for t in ("ofertas", "negocios", "mapa_risco", "entidades"):
