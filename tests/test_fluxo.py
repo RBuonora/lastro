@@ -149,7 +149,7 @@ def test_receita_perfis(con, tmp_path, monkeypatch):
 
     monkeypatch.setattr(perfis, "RAIZ", tmp_path)
     (tmp_path / "concorrentes.csv").write_text("grupo;concorrente\nCERRADO;OUTRA\nCERRADO;-VALE VERDE\n", encoding="utf-8")
-    monkeypatch.setattr(perfis, "atualizar_resumos", lambda con, limite=0: (0, 0))
+    monkeypatch.setattr(perfis, "atualizar_resumos", lambda con, limite=0, **k: (0, 0))
     perfis.rodar(con)
     p = con.execute("SELECT * FROM grupo_perfil WHERE grupo='CERRADO'").fetchone()
     assert p["cnae"] == "0115600" and p["abertura"] == "1999-03-01"   # holding não define setor; abertura mais antiga
