@@ -12,6 +12,8 @@
     python -m lastro.grupos           # reconstrói a tabela entidades
 """
 import io
+import re
+import unicodedata
 from pathlib import Path
 
 import pandas as pd
@@ -32,13 +34,31 @@ BRASIL BRASILEIRA BRASILEIRO NACIONAL FUNDO INVESTIMENTO INVESTIMENTOS IMOBILIAR
 SAO SANTA SANTO RIO PORTO TERMINAL TERMINAIS LINHAS LINHA HOSPITAL ESTADO MUNICIPIO GOVERNO SECRETARIA
 USINA USINAS ACUCAR ALCOOL BIOENERGIA LOGISTICA TRANSPORTES TRANSPORTE LOCACAO LOCADORA SECURITIZADORA
 CREDITO FINANCEIRA FINANCEIRO SHOPPING CENTER CENTERS EDUCACIONAL ASSOCIACAO INSTITUTO FAZENDA FAZENDAS
+DEVEDORA DEVEDOR DEVEDORES CEDENTE CEDENTES PESSOAS PESSOA FISICAS JURIDICAS VENTOS AGUAS AGUA VILA INFRAESTRUTURA
+UFV VIA VIAS SERRA CASA CASAS METALURGICA ACOS ACO IND INDS INDUSTRIAL TELECOMUNICACOES TELECOM REFRIGERACAO
+ECONOMICO MINERACAO MINERADORA SIDERURGICA SIDERURGIA PETROLEO PETROQUIMICA GAS QUIMICA PAPEL CELULOSE ALIMENTOS
+FRIGORIFICO HOTEL HOTEIS CLINICA SAUDE TECNOLOGIA RESIDENCIAL CONDOMINIO LOTEAMENTO LOTEADORA URBANISMO
+ADMINISTRADORA ADMINISTRACAO GESTAO BENS IMOVEIS IMOVEL PROPERTIES REALTY DESENVOLVIMENTO NEGOCIOS TRADING
+COMERCIALIZADORA EXPORTADORA IMPORTADORA ARMAZENS CEREAIS GRAOS SEMENTES INSUMOS FERTILIZANTES TERRAS
 """.split())
 
+MARCA_PJ = re.compile(r"\b(S\.?\s?A|S/A|LTDA|EIRELI|ME|EPP|SPE|FUNDO|FII|COOPERATIVA|COMPANHIA|CIA|BANCO|HOLDING|"
+                      r"PARTICIPA\w*|EMPREEND\w*|INCORPORA\w*|AGRO\w*|ENERGIA|CONSTRU\w*|COMERCI\w*|INDUSTRIA\w*|"
+                      r"SERVICOS|ASSOCIACAO|INSTITUTO|USINA|ADMINISTRA\w*)\b", re.I)
+ANTIGO = "2005-01-01"   # ofertas antes disso: volumes em moedas antigas e emissores extintos
 
-def chave_auto(nome_n):
+
+def eh_pj(nome):
+    t = unicodedata.normalize("NFKD", str(nome or "")).encode("ascii", "ignore").decode()
+    return bool(MARCA_PJ.search(t))
+
+
+def chave_auto(nome_n, nome=None, papeis=""):
     toks = (nome_n or "").split()
     if not toks:
         return None
+    if "emissor" not in (papeis or "") and nome is not None and not eh_pj(nome):
+        return nome_n          # parece pessoa física (devedor de CRA/CRI): não agrupa pelo primeiro nome
     if toks[0] in GENERICAS or len(toks[0]) < 3 or toks[0].isdigit():
         return nome_n          # nome genérico: não agrupa sozinho
     return toks[0]
@@ -61,23 +81,23 @@ def carregar_regras(caminho=CSV):
     return sorted(regras, key=lambda r: -len(r[1]))
 
 
-def grupo_de(nome_n, cnpj, regras):
+def grupo_de(nome_n, cnpj, regras, nome=None, papeis=""):
     raiz = cnpj[:8] if isinstance(cnpj, str) else ""
     for g, padrao, tipo in regras:
         if tipo == "cnpj" and raiz and raiz == padrao:
             return g, "manual"
         if tipo == "nome" and f" {padrao} " in f" {nome_n} ":
             return g, "manual"
-    return chave_auto(nome_n), "auto"
+    return chave_auto(nome_n, nome, papeis), "auto"
 
 
 def entidades_brutas(con):
     """Toda razão social que carrega risco: emissor direto (DEB/NC/NP) ou devedor de CRI/CRA."""
     sql = [
         ("SELECT emissor AS nome, emissor_n AS nome_n, cnpj_emissor AS cnpj, 'emissor' AS papel, COUNT(*) AS n, SUM(volume) AS vol "
-         "FROM ofertas WHERE tipo IN ('DEB','NC','NOTAS PROMISSORIAS') GROUP BY emissor, emissor_n, cnpj_emissor"),
+         "FROM ofertas WHERE tipo IN ('DEB','NC','NOTAS PROMISSORIAS') AND (data IS NULL OR data >= '%s') GROUP BY emissor, emissor_n, cnpj_emissor"),
         ("SELECT devedor AS nome, devedor_n AS nome_n, cnpj_devedor AS cnpj, 'devedor' AS papel, COUNT(*) AS n, SUM(volume) AS vol "
-         "FROM ofertas WHERE tipo IN ('CRI','CRA','OUTROS TITULOS DE SECURITIZACA') AND devedor_n IS NOT NULL GROUP BY devedor, devedor_n, cnpj_devedor"),
+         "FROM ofertas WHERE tipo IN ('CRI','CRA','OUTROS TITULOS DE SECURITIZACA') AND devedor_n IS NOT NULL AND (data IS NULL OR data >= '%s') GROUP BY devedor, devedor_n, cnpj_devedor"),
         ("SELECT devedor AS nome, devedor_n AS nome_n, cnpj_devedor AS cnpj, 'devedor' AS papel, COUNT(*) AS n, 0 AS vol "
          "FROM mapa_risco WHERE devedor_n <> '' GROUP BY devedor, devedor_n, cnpj_devedor"),
         ("SELECT emissor AS nome, emissor_n AS nome_n, NULL AS cnpj, 'emissor' AS papel, COUNT(*) AS n, 0 AS vol "
@@ -85,7 +105,7 @@ def entidades_brutas(con):
     ]
     rows = []
     for s in sql:
-        rows += [dict(r) for r in con.execute(s)]
+        rows += [dict(r) for r in con.execute(s.replace("'%s'", "'" + ANTIGO + "'"))]
     df = pd.DataFrame(rows, columns=["nome", "nome_n", "cnpj", "papel", "n", "vol"])
     df = df[df.nome_n.notna() & (df.nome_n.astype(str).str.len() > 0)]
     df["vol"] = pd.to_numeric(df.vol, errors="coerce").fillna(0)
@@ -101,7 +121,7 @@ def reconstruir(con=None, caminho=CSV):
     con = con or conectar()
     regras = carregar_regras(caminho)
     ent = entidades_brutas(con)
-    gs = [grupo_de(n, c, regras) for n, c in zip(ent.nome_n, ent.cnpj)]
+    gs = [grupo_de(n, c, regras, nm, p) for n, c, nm, p in zip(ent.nome_n, ent.cnpj, ent.nome, ent.papeis)]
     ent["grupo"] = [g for g, _ in gs]
     ent["origem"] = [o for _, o in gs]
     con.execute("DELETE FROM entidades")
