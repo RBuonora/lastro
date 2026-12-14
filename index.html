@@ -122,7 +122,7 @@ header .wrap{display:flex;gap:16px;align-items:center;min-height:68px;flex-wrap:
   </div>
   <div class="mix" id="mix"></div>
 </section>
-<div class="pend"><div class="wrap"><span><b>Em construção:</b></span><span>Ratings</span><span>Taxa indicativa ANBIMA</span><span>Últimos negócios B3</span><span>Parecer de crédito</span></div></div>
+<div class="pend"><div class="wrap"><span id="agencias"></span><span><b>Em construção:</b></span><span>Notas de rating</span><span>Taxa indicativa ANBIMA</span><span>Últimos negócios B3</span><span>Parecer de crédito</span></div></div>
 
 <style>
 .sobre{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px;padding-block:26px 6px}
@@ -265,6 +265,8 @@ function render(){const oa=G.ofertas_cvm,e=G.entidades;const o=oa.filter(visivel
   const ys=Object.keys(anos).sort().slice(-10).reverse();const tot=y=>Object.values(anos[y]).reduce((a,b)=>a+b,0);const mx=Math.max(...ys.map(tot),1);
   $('#anos').innerHTML=ys.length?ys.map(y=>'<div class="r"><span class="num">'+y+'</span><div class="st" style="width:'+(100*tot(y)/mx).toFixed(1)+'%">'+Object.entries(anos[y]).map(([t,v])=>'<i title="'+esc(tnome(t))+'" style="width:'+(100*v/(tot(y)||1)).toFixed(1)+'%;background:'+tcor(t)+'"></i>').join('')+'</div><span class="num" style="text-align:right">'+brl(tot(y))+'</span></div>').join(''):'<p class="meta">Sem emissões desde 2005.</p>';
   $('#ents').innerHTML=e.map(x=>'<div class="r"><span>'+esc(titulo(x.nome))+'</span><b class="num">'+brl(x.vol)+'</b><small>'+esc([x.cnpj?fmtCnpj(x.cnpj):'CNPJ não informado',x.papeis==='devedor'?'devedor de CRI/CRA':x.papeis.includes('devedor')?'emissor e devedor':'emissor',x.origem==='manual'?'regra manual':''].filter(Boolean).join(' · '))+'</small></div>').join('');
+  const ag={};oa.forEach(x=>{if(x.agencia_rating)x.agencia_rating.split(' / ').forEach(a=>ag[a]=(ag[a]||0)+1)});
+  $('#agencias').innerHTML=Object.keys(ag).length?'<b>Agências contratadas:</b> '+Object.entries(ag).sort((a,b)=>b[1]-a[1]).map(([a,n])=>esc(a)+' ('+n+')').join(', '):'';
   sobre();tabela()}
 const ano=d=>d?String(d).slice(0,4):'';
 function sobre(){const p=G.perfil;let h='';
@@ -304,7 +306,7 @@ function bloco(t,rows){const sec=SEC.has(t),deb=t==='DEB';
   return '<div class="blk" id="b-'+esc(tcurto(t))+'"><div class="bh" style="--c:'+tcor(t)+'"><h3>'+esc(TIT[t]||tnome(t))+'</h3><span class="meta"><b>'+rows.length+'</b> '+(rows.length===1?'emissão':'emissões')+' · <b>'+brl(vol)+'</b></span>'+
     (deb&&n12?'<button class="chip'+(so12431?' on':'')+'" data-12431>Só 12.431 ('+n12+')</button>':'')+'</div>'+
     '<div class="scroll"><table class="stack tb"><thead>'+head+'</thead><tbody>'+(body||'<tr><td colspan="'+cols+'" class="vazio">Nada com esse filtro.</td></tr>')+'</tbody></table></div></div>'}
-function detalhe(x,cols){const it=[['Emissor legal',titulo(x.emissor)+(x.cnpj_emissor?' · '+fmtCnpj(x.cnpj_emissor):'')],SEC.has(x.tipo)&&['Devedor (CVM)',x.devedor_texto||x.devedor],x.lastro&&['Lastro',x.lastro],x.garantias&&['Garantias',x.garantias],x.lider&&['Coordenador líder',titulo(x.lider)],x.status&&['Status',x.status],['Lei 12.431',x.lei_12431?'Sim (incentivada)':'Não informado como incentivada'],!x.vencimento&&['Vencimento','Não informado pela CVM nesta oferta (ofertas pela Res. 160 não trazem vencimento).']].filter(Boolean);
+function detalhe(x,cols){const it=[['Emissor legal',titulo(x.emissor)+(x.cnpj_emissor?' · '+fmtCnpj(x.cnpj_emissor):'')],SEC.has(x.tipo)&&['Devedor (CVM)',x.devedor_texto||x.devedor],x.lastro&&['Lastro',x.lastro],x.garantias&&['Garantias',x.garantias],x.lider&&['Coordenador líder',titulo(x.lider)],x.status&&['Status',x.status],x.agencia_rating&&['Agência de rating contratada',x.agencia_rating],['Lei 12.431',x.lei_12431?'Sim (incentivada)':'Não informado como incentivada'],!x.vencimento&&['Vencimento','Não informado pela CVM nesta oferta (ofertas pela Res. 160 não trazem vencimento).']].filter(Boolean);
   return '<tr class="det"><td colspan="'+cols+'"><dl>'+it.map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl></td></tr>'}
 $('#blocos').addEventListener('click',e=>{if(e.target.closest('[data-12431]')){so12431=!so12431;tabela();return}const r=e.target.closest('tr[data-i]');if(!r)return;const i=+r.dataset.i;aberta=aberta===i?null:i;tabela()});
 $('#blocos').addEventListener('keydown',e=>{const r=e.target.closest('tr[data-i]');if(r&&e.key==='Enter'){const i=+r.dataset.i;aberta=aberta===i?null:i;tabela()}});

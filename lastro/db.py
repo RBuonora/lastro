@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS precos_anbima (
 
 NOVAS_COLS = {"ofertas": ["emissao TEXT", "vencimento TEXT", "indexador TEXT", "juros TEXT", "especie TEXT",
                           "garantias TEXT", "lastro TEXT", "incentivada TEXT", "lider TEXT", "devedor_texto TEXT",
-                          "devedor_n TEXT", "devedor_tipo TEXT"]}
+                          "devedor_n TEXT", "devedor_tipo TEXT", "agencia_rating TEXT"]}
 
 
 def _colunas(con, tab):

@@ -101,3 +101,16 @@ def parse_devedor(txt):
     if GENERICO.search(norm_nome(nome)[:40]) or len(norm_nome(nome)) < 4 or norm_nome(nome).split()[0] in ("O", "A", "OS", "AS", "NAO", "NA", "NAN"):
         return None, None, "pulverizado"
     return (nome[:140] or None), cnpj, ("identificado" if nome else None)
+
+
+AGENCIAS = [(r"fitch", "Fitch"), (r"s\s*&\s*p|standard\s*&?\s*poor", "S&P"), (r"moody", "Moody's"), (r"liberum", "Liberum"),
+            (r"austin", "Austin Rating"), (r"\bsr\b|sr rating", "SR Rating"), (r"lf rating", "LF Rating"), (r"riskbank", "RiskBank")]
+
+
+def agencia_rating(txt):
+    """'Fitch Ratings Brasil Ltda.' -> 'Fitch'; 'N/A', 'Não há', 'Em definição' -> None."""
+    if not isinstance(txt, str) or not txt.strip():
+        return None
+    t = txt.lower()
+    achadas = [nome for pad, nome in AGENCIAS if re.search(pad, t)]
+    return " / ".join(dict.fromkeys(achadas)) or None

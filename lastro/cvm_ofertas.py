@@ -14,7 +14,7 @@ import requests
 from .db import conectar, upsert
 import hashlib
 
-from .util import achar_col, ler_texto, norm_nome, num_br, parse_devedor, sniff_sep, so_digitos
+from .util import achar_col, agencia_rating, ler_texto, norm_nome, num_br, parse_devedor, sniff_sep, so_digitos
 
 URL = "https://dados.cvm.gov.br/dados/OFERTA/DISTRIB/DADOS/oferta_distribuicao.zip"
 ARQS = ("oferta_distribuicao.csv", "oferta_resolucao_160.csv")
@@ -80,6 +80,7 @@ def padronizar(df, arquivo):
         dev=op(r"identificacao_devedores", r"devedor"),
         cdev=op(r"cnpj.*devedor"),
         st=op(r"^status", r"situacao"),
+        rating=op(r"avaliador_risco"),
     )
     g = lambda k: df[col[k]] if col[k] else pd.Series([""] * len(df), index=df.index)
     chave = (arquivo[:6] + "|" + g("proc") + "|" + g("reg") + "|" + g("emissao") + "|" + g("serie") + "|" + g("tipo")
@@ -112,6 +113,7 @@ def padronizar(df, arquivo):
         cnpj_devedor=[so_digitos(a) or b for a, b in zip(g("cdev"), parsed.map(lambda x: x[1]))],
         devedor_tipo=parsed.map(lambda x: x[2]),
         status=vazio(g("st")),
+        agencia_rating=g("rating").map(agencia_rating),
     ))
     out["cnpj_devedor"] = out.cnpj_devedor.map(lambda v: v if isinstance(v, str) and v else None)
     out["devedor"] = out.devedor.map(lambda v: v if isinstance(v, str) and v else None)
