@@ -17,7 +17,25 @@ from lastro.util import ler_texto, sniff_sep
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 
-if "--api" in sys.argv:
+if "--perfis" in sys.argv:
+    from lastro.perfis import concorrentes
+    con = conectar(ddl=False)
+    q = lambda sql, *a: [dict(r) for r in con.execute(sql, a)]
+    print("### Totais:", q("""SELECT (SELECT COUNT(*) FROM cnpj_info) AS cnpj_info,
+        (SELECT COUNT(*) FROM grupo_perfil WHERE cnae IS NOT NULL) AS grupos_com_setor,
+        (SELECT COUNT(*) FROM grupo_perfil WHERE resumo IS NOT NULL) AS com_resumo,
+        (SELECT COUNT(*) FROM grupo_perfil WHERE resumo_data IS NOT NULL) AS wiki_consultados,
+        (SELECT COUNT(DISTINCT grupo) FROM entidades) AS grupos""")[0])
+    print("### Cobertura por volume:", q("""SELECT ROUND(CAST(SUM(CASE WHEN p.cnae IS NOT NULL THEN e.vol ELSE 0 END)/SUM(e.vol)*100 AS NUMERIC),1) AS pct_vol_com_setor
+        FROM entidades e LEFT JOIN grupo_perfil p ON p.grupo = e.grupo""")[0])
+    for g in args:
+        p = con.execute("SELECT * FROM grupo_perfil WHERE grupo = ?", (g,)).fetchone()
+        p = dict(p) if p else {}
+        print(f"\n### {g}: setor={p.get('cnae')} {p.get('cnae_desc')} | sede={p.get('municipio')}/{p.get('uf')} | desde={p.get('abertura')} | wiki={p.get('resumo_titulo')}")
+        if p.get("resumo"):
+            print("   resumo:", p["resumo"][:220].replace("\n", " "))
+        print("   concorrentes:", ", ".join(f"{c['grupo']} ({c['nivel']})" for c in concorrentes(con, g)))
+elif "--api" in sys.argv:
     import json, traceback
     from fastapi.encoders import jsonable_encoder
     from api.index import api_grupo, destaques
