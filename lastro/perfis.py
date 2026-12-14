@@ -145,7 +145,8 @@ def concorrentes(con, grupo, n=8):
                 vistos.add(r["grupo"])
                 out.append(dict(r, nivel=nivel))
 
-    base = """SELECT p.grupo, p.cnae, p.cnae_desc, p.uf, SUM(e.vol) AS volume, SUM(e.n) AS ofertas
+    base = """SELECT p.grupo, p.cnae, p.cnae_desc, p.uf, SUM(e.vol) AS volume, SUM(e.n) AS ofertas,
+              (SELECT e2.nome FROM entidades e2 WHERE e2.grupo = p.grupo ORDER BY e2.vol DESC LIMIT 1) AS nome_ref
               FROM grupo_perfil p JOIN entidades e ON e.grupo = p.grupo WHERE {w} GROUP BY p.grupo, p.cnae, p.cnae_desc, p.uf
               ORDER BY SUM(e.vol) DESC LIMIT 30"""
     if por:

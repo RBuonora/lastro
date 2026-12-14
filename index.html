@@ -269,6 +269,7 @@ function render(){const oa=G.ofertas_cvm,e=G.entidades;const o=oa.filter(visivel
   $('#agencias').innerHTML=Object.keys(ag).length?'<b>Agências contratadas:</b> '+Object.entries(ag).sort((a,b)=>b[1]-a[1]).map(([a,n])=>esc(a)+' ('+n+')').join(', '):'';
   sobre();tabela()}
 const ano=d=>d?String(d).slice(0,4):'';
+const nomeGrupo=(g,ref)=>(!ref||!String(g).includes(' '))?titulo(g):titulo(ref);
 function sobre(){const p=G.perfil;let h='';
   if(p&&p.resumo)h+='<p>'+esc(p.resumo)+'</p><p class="fonte">Fonte: Wikipédia, verbete <a href="'+esc(/^https:/.test(p.resumo_url||'')?p.resumo_url:'#')+'" target="_blank" rel="noopener">'+esc(p.resumo_titulo||'')+'</a> (CC BY-SA). Texto reproduzido sem alteração.</p>';
   else if(p&&p.cnae_desc)h+='<p>'+esc(titulo((G.entidades[0]||{}).nome||G.grupo))+' atua em <b>'+esc(p.cnae_desc.toLowerCase())+'</b>'+(p.municipio?', com sede em '+esc(titulo(p.municipio))+(p.uf?'/'+esc(p.uf):''):'')+(p.abertura?'. A empresa mais antiga do grupo foi aberta em '+ano(p.abertura):'')+'.</p><p class="fonte">Sem verbete na Wikipédia; resumo montado com o cadastro da Receita Federal.</p>';
@@ -277,7 +278,7 @@ function sobre(){const p=G.perfil;let h='';
     h+='<div class="fatos">'+f.map(([k,v])=>'<div><small>'+esc(k)+'</small><b>'+esc(v)+'</b></div>').join('')+'</div>'}
   $('#sobre').innerHTML=h;
   const c=G.concorrentes||[];
-  $('#conc').innerHTML=c.length?c.map(x=>'<button data-g="'+esc(x.grupo)+'"><b>'+esc(titulo(x.grupo))+'</b><span class="num">'+brl(x.volume)+'</span><small>'+esc([x.cnae_desc,x.nivel,x.uf].filter(Boolean).join(' · '))+'</small></button>').join('')+'<p class="fonte" style="margin-top:8px">Por setor (CNAE) e volume emitido desde 2005. Ajuste no <code>concorrentes.csv</code>.</p>':'<p class="meta">Sem concorrentes identificados ainda: depende do setor (CNAE) vindo da Receita.</p>'}
+  $('#conc').innerHTML=c.length?c.map(x=>'<button data-g="'+esc(x.grupo)+'"><b>'+esc(nomeGrupo(x.grupo,x.nome_ref))+'</b><span class="num">'+brl(x.volume)+'</span><small>'+esc([x.cnae_desc,x.nivel,x.uf].filter(Boolean).join(' · '))+'</small></button>').join('')+'<p class="fonte" style="margin-top:8px">Por setor (CNAE) e volume emitido desde 2005. Ajuste no <code>concorrentes.csv</code>.</p>':'<p class="meta">Sem concorrentes identificados ainda: depende do setor (CNAE) vindo da Receita.</p>'}
 $('#conc').addEventListener('click',e=>{const b=e.target.closest('button[data-g]');if(b)ir(b.dataset.g)});
 const fmtCnpj=c=>{const d=String(c).replace(/\D/g,'').padStart(14,'0');return d.slice(0,2)+'.'+d.slice(2,5)+'.'+d.slice(5,8)+'/'+d.slice(8,12)+'-'+d.slice(12)};
 const ORDEM=['DEB','CRI','CRA','NC','NOTAS PROMISSORIAS','OUTROS TITULOS DE SECURITIZACA'];
