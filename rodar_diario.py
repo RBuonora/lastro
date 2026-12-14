@@ -23,7 +23,7 @@ if __name__ == "__main__":
     ent = grupos.reconstruir(con)
     print(f"grupos: {len(ent)} razões sociais em {ent.grupo.nunique()} grupos ({(ent.origem == 'manual').sum()} por regra manual)")
     try:
-        perfis.rodar(con)
+        perfis.rodar(con, limite_wiki=60, tempo_max=240)   # Wikipédia: no máximo 4 min por dia
     except Exception as e:  # Wikipédia fora do ar não derruba a carga
         falhas.append(f"perfis: {e}")
         print("perfis: falhou —", e)

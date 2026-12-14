@@ -104,7 +104,7 @@ def buscar_wikipedia(grupo, nome_ref):
     return None
 
 
-def atualizar_resumos(con, limite=150, idade_dias=120):
+def atualizar_resumos(con, limite=150, idade_dias=120, tempo_max=None):
     manual = {norm_nome(g): t for g, t in _csv("resumos.csv")}
     hoje = date.today().isoformat()
     corte = date.fromordinal(date.today().toordinal() - idade_dias).isoformat()
@@ -114,7 +114,10 @@ def atualizar_resumos(con, limite=150, idade_dias=120):
         FROM grupo_perfil p JOIN entidades e ON e.grupo = p.grupo
         GROUP BY p.grupo ORDER BY SUM(e.vol) DESC""")]
     feitos = achados = 0
+    inicio = time.time()
     for a in alvos:
+        if tempo_max and time.time() - inicio > tempo_max:
+            break
         g, t = a["grupo"], manual.get(a["grupo"])
         recente = (a["resumo_data"] or "") >= corte
         if recente and (t is None or (t == "-" and not a["titulo"]) or t == a["titulo"]):
@@ -159,12 +162,13 @@ def concorrentes(con, grupo, n=8):
     return out
 
 
-def rodar(con=None, limite_wiki=150):
+def rodar(con=None, limite_wiki=150, tempo_max=None):
     con = con or conectar()
     n = calcular_setores(con)
-    f, a = atualizar_resumos(con, limite_wiki)
+    f, a = atualizar_resumos(con, limite_wiki, tempo_max=tempo_max)
     print(f"perfis: {n} grupos com setor | wikipédia: {f} consultados, {a} com verbete")
 
 
 if __name__ == "__main__":
-    rodar()
+    import sys
+    rodar(tempo_max=int(sys.argv[1]) if len(sys.argv) > 1 else None)
