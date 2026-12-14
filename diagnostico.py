@@ -17,7 +17,25 @@ from lastro.util import ler_texto, sniff_sep
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 
-if "--csv" in sys.argv:
+if "--api" in sys.argv:
+    import json, traceback
+    from fastapi.encoders import jsonable_encoder
+    from api.index import api_grupo, destaques
+    con = conectar(ddl=False)
+    for nome in args or ["LOCALIZA"]:
+        try:
+            r = api_grupo(nome, con)
+            json.dumps(jsonable_encoder(r), allow_nan=False)
+            print(f"API {nome}: OK ({len(r['ofertas_cvm'])} ofertas)")
+        except Exception:
+            print(f"API {nome}: FALHOU"); traceback.print_exc()
+            con.raw.rollback()
+            r = api_grupo.__wrapped__(nome, con) if hasattr(api_grupo, "__wrapped__") else None
+    try:
+        json.dumps(jsonable_encoder(destaques(con)), allow_nan=False); print("destaques OK")
+    except Exception:
+        traceback.print_exc()
+elif "--csv" in sys.argv:
     z = zipfile.ZipFile(io.BytesIO(requests.get(URL, timeout=120).content))
     for n in z.namelist():
         if n.lower() not in ARQS:
