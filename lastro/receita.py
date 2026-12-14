@@ -51,11 +51,35 @@ def mes_mais_recente(s):
     return meses[-1]
 
 
-def baixar(s, caminho, destino):
-    with s.get(WEBDAV + caminho, stream=True, timeout=600) as r:
-        r.raise_for_status()
-        with open(destino, "wb") as f:
-            shutil.copyfileobj(r.raw, f, length=1 << 20)
+def baixar(s, caminho, destino, tentativas=40):
+    """Download com retomada (HTTP Range): o servidor da Receita derruba conexões longas."""
+    import time
+    total, feito = None, 0
+    destino = Path(destino)
+    for t in range(tentativas):
+        try:
+            h = {"Range": f"bytes={feito}-"} if feito else {}
+            with s.get(WEBDAV + caminho, stream=True, timeout=(30, 300), headers=h) as r:
+                if r.status_code == 416:
+                    break
+                r.raise_for_status()
+                if total is None:
+                    cr = r.headers.get("Content-Range", "")
+                    total = int(cr.split("/")[-1]) if "/" in cr else int(r.headers.get("Content-Length", 0)) + feito
+                if feito and r.status_code == 200:   # servidor ignorou o Range: recomeça
+                    feito = 0
+                with open(destino, "ab" if feito else "wb") as f:
+                    for bloco in r.iter_content(1 << 20):
+                        f.write(bloco)
+                        feito += len(bloco)
+            if total and feito >= total:
+                break
+        except (requests.RequestException, OSError) as e:
+            print(f"  {caminho}: conexão caiu em {feito/1e6:,.0f} MB ({type(e).__name__}); retomando", flush=True)
+            time.sleep(min(60, 5 * (t + 1)))
+    if total and feito < total:
+        raise RuntimeError(f"{caminho}: incompleto ({feito} de {total} bytes)")
+    print(f"  {caminho}: {feito/1e6:,.0f} MB baixados", flush=True)
     return destino
 
 
@@ -149,9 +173,68 @@ def rodar(con=None, forcar=False, fonte=None):
     return len(linhas)
 
 
+# ---------- modo paralelo (GitHub Actions: um job por arquivo) ----------
+def planejar(forcar=False):
+    """Imprime JSON {mes, arquivos} para a matriz; lista vazia se o mês já foi carregado."""
+    import json
+    con, s = conectar(), _sess()
+    mes = mes_mais_recente(s)
+    feito = con.execute("SELECT valor FROM meta WHERE chave='receita_mes'").fetchone()
+    arqs = [] if (feito and feito["valor"] == mes and not forcar) else sorted(
+        a for a in listar(s, mes) if re.match(r"(Estabelecimentos|Empresas)\d+\.zip$", a))
+    print(json.dumps({"mes": mes, "arquivos": arqs}))
+
+
+def processar_parte(mes, arquivo):
+    con, s = conectar(), _sess()
+    alvo = cnpjs_alvo(con)
+    tmp = Path(tempfile.mkdtemp())
+    p = baixar(s, f"{mes}/{arquivo}", tmp / arquivo)
+    if arquivo.startswith("Estabelecimentos"):
+        rows = [(d["cnpj"], mes, d["nome_fantasia"], d["situacao"], d["abertura"], d["cnae"], d["uf"], d["municipio_cod"])
+                for d in filtrar_estabelecimentos(p, alvo)]
+        upsert(con, "receita_est", ["cnpj", "mes", "nome_fantasia", "situacao", "abertura", "cnae", "uf", "municipio_cod"], rows)
+    else:
+        rows = [(r, mes, e["razao_social"], e["porte"], e["capital_social"]) for r, e in filtrar_empresas(p, {c[:8] for c in alvo})]
+        upsert(con, "receita_emp", ["raiz", "mes", "razao_social", "porte", "capital_social"], rows)
+    shutil.rmtree(tmp, ignore_errors=True)
+    print(f"{arquivo}: {len(rows)} registros nossos")
+
+
+def consolidar(mes):
+    con, s = conectar(), _sess()
+    tmp = Path(tempfile.mkdtemp())
+    cnaes = tabela_codigos(baixar(s, f"{mes}/Cnaes.zip", tmp / "Cnaes.zip"))
+    munis = tabela_codigos(baixar(s, f"{mes}/Municipios.zip", tmp / "Municipios.zip"))
+    emp = {r["raiz"]: dict(r) for r in con.execute("SELECT * FROM receita_emp WHERE mes=?", (mes,))}
+    linhas = []
+    for d in con.execute("SELECT * FROM receita_est WHERE mes=?", (mes,)):
+        d, e = dict(d), emp.get(d["cnpj"][:8], {})
+        linhas.append((d["cnpj"], e.get("razao_social"), d["nome_fantasia"], d["situacao"], d["abertura"], d["cnae"],
+                       cnaes.get(d["cnae"] or ""), d["uf"], munis.get(d["municipio_cod"] or ""), e.get("porte"),
+                       e.get("capital_social"), mes))
+    upsert(con, "cnpj_info", ["cnpj", "razao_social", "nome_fantasia", "situacao", "abertura", "cnae", "cnae_desc", "uf",
+                              "municipio", "porte", "capital_social", "mes_ref"], linhas)
+    upsert(con, "meta", ["chave", "valor"], [("receita_mes", mes)])
+    con.execute("DELETE FROM receita_est WHERE mes <> ?", (mes,))
+    con.execute("DELETE FROM receita_emp WHERE mes <> ?", (mes,))
+    con.commit()
+    print(f"Receita {mes}: {len(linhas)} CNPJs consolidados em cnpj_info")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--forcar", action="store_true")
     ap.add_argument("--fonte", help="pasta local com os zips (teste)")
+    ap.add_argument("--planejar", action="store_true")
+    ap.add_argument("--parte", nargs=2, metavar=("MES", "ARQUIVO"))
+    ap.add_argument("--consolidar", metavar="MES")
     a = ap.parse_args()
-    sys.exit(0 if rodar(forcar=a.forcar, fonte=a.fonte) is not None else 1)
+    if a.planejar:
+        planejar(a.forcar)
+    elif a.parte:
+        processar_parte(*a.parte)
+    elif a.consolidar:
+        consolidar(a.consolidar)
+    else:
+        sys.exit(0 if rodar(forcar=a.forcar, fonte=a.fonte) is not None else 1)

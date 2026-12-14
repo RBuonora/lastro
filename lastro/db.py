@@ -8,7 +8,7 @@ from pathlib import Path
 
 DB = Path(__file__).resolve().parent.parent / "dados" / "lastro.db"
 
-PK = {"entidades": "nome_n", "cnpj_info": "cnpj", "meta": "chave", "grupo_perfil": "grupo", "ofertas": "id", "negocios": "id_negocio", "mapa_risco": "codigo_if", "empresas": "cnpj", "precos_anbima": "codigo_if, data"}
+PK = {"receita_est": "cnpj", "receita_emp": "raiz", "entidades": "nome_n", "cnpj_info": "cnpj", "meta": "chave", "grupo_perfil": "grupo", "ofertas": "id", "negocios": "id_negocio", "mapa_risco": "codigo_if", "empresas": "cnpj", "precos_anbima": "codigo_if, data"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ofertas (
@@ -47,6 +47,9 @@ CREATE TABLE IF NOT EXISTS cnpj_info (       -- Receita Federal (dados abertos C
   cnae TEXT, cnae_desc TEXT, uf TEXT, municipio TEXT, porte TEXT, capital_social DOUBLE PRECISION, mes_ref TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_cnpj_cnae ON cnpj_info(cnae);
+CREATE TABLE IF NOT EXISTS receita_est (cnpj TEXT PRIMARY KEY, mes TEXT, nome_fantasia TEXT, situacao TEXT,
+  abertura TEXT, cnae TEXT, uf TEXT, municipio_cod TEXT);
+CREATE TABLE IF NOT EXISTS receita_emp (raiz TEXT PRIMARY KEY, mes TEXT, razao_social TEXT, porte TEXT, capital_social DOUBLE PRECISION);
 CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT);
 CREATE TABLE IF NOT EXISTS grupo_perfil (     -- setor, sede e resumo por grupo
   grupo TEXT PRIMARY KEY, cnpj_ref TEXT, cnae TEXT, cnae_desc TEXT, uf TEXT, municipio TEXT, abertura TEXT,
