@@ -35,6 +35,16 @@ def tipo_padrao(v):
     return s[:30] or None
 
 
+def _iso(v):
+    """'2024-06-27', '27/06/2024' ou '2024-06-27 00:00:00' -> '2024-06-27'."""
+    if not isinstance(v, str) or not v.strip():
+        return None
+    v = v.strip()[:10]
+    if len(v) == 10 and v[2] == "/" and v[5] == "/":
+        return f"{v[6:]}-{v[3:5]}-{v[:2]}"
+    return v
+
+
 def ler_zip(conteudo: bytes):
     frames = {}
     with zipfile.ZipFile(io.BytesIO(conteudo)) as z:
@@ -57,6 +67,7 @@ def padronizar(df, arquivo):
         emissao=op(r"^emissao$"),
         serie=op(r"^serie$"),
         data=op(r"^data_encerramento", r"^data_registro", r"^data_inicio"),
+        data2=op(r"^data_registro"), data3=op(r"^data_inicio_oferta$", r"^data_requerimento$"), data4=op(r"^data_emissao$", r"^data_protocolo$"),
         venc=op(r"^data_vencimento$"),
         vol=op(r"^valor_total_registrado$", r"^valor_total$", r"valor_total"),
         idx=op(r"^atualizacao_monetaria$"),
@@ -85,7 +96,7 @@ def padronizar(df, arquivo):
         emissor_n=g("nome").map(norm_nome),
         emissao=vazio(g("emissao")),
         serie=vazio(g("serie")),
-        data=vazio(g("data")),
+        data=vazio(g("data")).fillna(vazio(g("data2"))).fillna(vazio(g("data3"))).fillna(vazio(g("data4"))).map(_iso),
         vencimento=vazio(g("venc")),
         volume=g("vol").map(num_br),
         indexador=vazio(g("idx")),

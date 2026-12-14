@@ -91,7 +91,7 @@ def parse_devedor(txt):
     else:
         m = re.search(r"[\(\-–]\s*Devedor", t, re.I)
         seg = t[:m.start()] if m else t
-    seg = re.sub(r"^\s*(a\s+|o\s+)?(devedor[ae]?s?|cedente[s]?|emitente)\b[\s:.-]*", "", seg, flags=re.I)
+    seg = re.sub(r"^\s*(a\s+|o\s+)?(devedor[ae]?s?|cedente[s]?|emitente)\b(\s+principa(l|is))?[\s:.-]*", "", seg, flags=re.I)
     seg = re.sub(r"^\s*(é|e|sendo|será|sera)\s+(a|o)\s+", "", seg, flags=re.I)
     nome = CORTE.split(seg, maxsplit=1)[0].strip(" .-:")
     if re.search(r"S\.?A$|LTDA$|S/A$", nome, re.I) is None and re.match(r".{3,}?\b(S\.A|LTDA|S/A)\b\.?", seg, re.I):

@@ -39,7 +39,7 @@ UFV VIA VIAS SERRA CASA CASAS METALURGICA ACOS ACO IND INDS INDUSTRIAL TELECOMUN
 ECONOMICO MINERACAO MINERADORA SIDERURGICA SIDERURGIA PETROLEO PETROQUIMICA GAS QUIMICA PAPEL CELULOSE ALIMENTOS
 FRIGORIFICO HOTEL HOTEIS CLINICA SAUDE TECNOLOGIA RESIDENCIAL CONDOMINIO LOTEAMENTO LOTEADORA URBANISMO
 ADMINISTRADORA ADMINISTRACAO GESTAO BENS IMOVEIS IMOVEL PROPERTIES REALTY DESENVOLVIMENTO NEGOCIOS TRADING
-COMERCIALIZADORA EXPORTADORA IMPORTADORA ARMAZENS CEREAIS GRAOS SEMENTES INSUMOS FERTILIZANTES TERRAS
+PRINCIPAL PRINCIPAIS COMERCIALIZADORA EXPORTADORA IMPORTADORA ARMAZENS CEREAIS GRAOS SEMENTES INSUMOS FERTILIZANTES TERRAS
 """.split())
 
 MARCA_PJ = re.compile(r"\b(S\.?\s?A|S/A|LTDA|EIRELI|ME|EPP|SPE|FUNDO|FII|COOPERATIVA|COMPANHIA|CIA|BANCO|HOLDING|"
@@ -95,9 +95,9 @@ def entidades_brutas(con):
     """Toda razão social que carrega risco: emissor direto (DEB/NC/NP) ou devedor de CRI/CRA."""
     sql = [
         ("SELECT emissor AS nome, emissor_n AS nome_n, cnpj_emissor AS cnpj, 'emissor' AS papel, COUNT(*) AS n, SUM(volume) AS vol "
-         "FROM ofertas WHERE tipo IN ('DEB','NC','NOTAS PROMISSORIAS') AND (data IS NULL OR data >= '%s') GROUP BY emissor, emissor_n, cnpj_emissor"),
+         "FROM ofertas WHERE tipo IN ('DEB','NC','NOTAS PROMISSORIAS') AND data >= '%s' GROUP BY emissor, emissor_n, cnpj_emissor"),
         ("SELECT devedor AS nome, devedor_n AS nome_n, cnpj_devedor AS cnpj, 'devedor' AS papel, COUNT(*) AS n, SUM(volume) AS vol "
-         "FROM ofertas WHERE tipo IN ('CRI','CRA','OUTROS TITULOS DE SECURITIZACA') AND devedor_n IS NOT NULL AND (data IS NULL OR data >= '%s') GROUP BY devedor, devedor_n, cnpj_devedor"),
+         "FROM ofertas WHERE tipo IN ('CRI','CRA','OUTROS TITULOS DE SECURITIZACA') AND devedor_n IS NOT NULL AND devedor_n NOT LIKE '%SECURITIZ%' AND data >= '%s' GROUP BY devedor, devedor_n, cnpj_devedor"),
         ("SELECT devedor AS nome, devedor_n AS nome_n, cnpj_devedor AS cnpj, 'devedor' AS papel, COUNT(*) AS n, 0 AS vol "
          "FROM mapa_risco WHERE devedor_n <> '' GROUP BY devedor, devedor_n, cnpj_devedor"),
         ("SELECT emissor AS nome, emissor_n AS nome_n, NULL AS cnpj, 'emissor' AS papel, COUNT(*) AS n, 0 AS vol "
