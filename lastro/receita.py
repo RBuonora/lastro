@@ -177,7 +177,7 @@ def rodar(con=None, forcar=False, fonte=None):
 def planejar(forcar=False):
     """Imprime JSON {mes, arquivos} para a matriz; lista vazia se o mês já foi carregado."""
     import json
-    con, s = conectar(), _sess()
+    con, s = conectar(), _sess()   # único passo que aplica migrações (rápido, sem download aberto)
     mes = mes_mais_recente(s)
     feito = con.execute("SELECT valor FROM meta WHERE chave='receita_mes'").fetchone()
     arqs = [] if (feito and feito["valor"] == mes and not forcar) else sorted(
@@ -186,26 +186,39 @@ def planejar(forcar=False):
 
 
 def processar_parte(mes, arquivo):
-    con, s = conectar(), _sess()
+    s = _sess()
+    con = conectar(ddl=False)
+    chave = f"receita_parte:{mes}:{arquivo}"
+    if con.execute("SELECT 1 FROM meta WHERE chave = ?", (chave,)).fetchone():
+        print(f"{arquivo}: já processado em {mes}")
+        con.close()
+        return
     alvo = cnpjs_alvo(con)
+    con.commit()
+    con.close()                      # não segura conexão/transação durante o download (que é longo)
     tmp = Path(tempfile.mkdtemp())
     p = baixar(s, f"{mes}/{arquivo}", tmp / arquivo)
     if arquivo.startswith("Estabelecimentos"):
         rows = [(d["cnpj"], mes, d["nome_fantasia"], d["situacao"], d["abertura"], d["cnae"], d["uf"], d["municipio_cod"])
                 for d in filtrar_estabelecimentos(p, alvo)]
+        con = conectar(ddl=False)
         upsert(con, "receita_est", ["cnpj", "mes", "nome_fantasia", "situacao", "abertura", "cnae", "uf", "municipio_cod"], rows)
     else:
         rows = [(r, mes, e["razao_social"], e["porte"], e["capital_social"]) for r, e in filtrar_empresas(p, {c[:8] for c in alvo})]
+        con = conectar(ddl=False)
         upsert(con, "receita_emp", ["raiz", "mes", "razao_social", "porte", "capital_social"], rows)
+    upsert(con, "meta", ["chave", "valor"], [(chave, "ok")])
+    con.close()
     shutil.rmtree(tmp, ignore_errors=True)
     print(f"{arquivo}: {len(rows)} registros nossos")
 
 
 def consolidar(mes):
-    con, s = conectar(), _sess()
+    s = _sess()
     tmp = Path(tempfile.mkdtemp())
     cnaes = tabela_codigos(baixar(s, f"{mes}/Cnaes.zip", tmp / "Cnaes.zip"))
     munis = tabela_codigos(baixar(s, f"{mes}/Municipios.zip", tmp / "Municipios.zip"))
+    con = conectar(ddl=False)
     emp = {r["raiz"]: dict(r) for r in con.execute("SELECT * FROM receita_emp WHERE mes=?", (mes,))}
     linhas = []
     for d in con.execute("SELECT * FROM receita_est WHERE mes=?", (mes,)):
@@ -218,6 +231,7 @@ def consolidar(mes):
     upsert(con, "meta", ["chave", "valor"], [("receita_mes", mes)])
     con.execute("DELETE FROM receita_est WHERE mes <> ?", (mes,))
     con.execute("DELETE FROM receita_emp WHERE mes <> ?", (mes,))
+    con.execute("DELETE FROM meta WHERE chave LIKE 'receita_parte:%' AND chave NOT LIKE ?", (f"receita_parte:{mes}:%",))
     con.commit()
     print(f"Receita {mes}: {len(linhas)} CNPJs consolidados em cnpj_info")
 

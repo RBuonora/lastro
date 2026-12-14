@@ -3,6 +3,7 @@
 O resto do código escreve SQL com '?' e usa upsert(); este módulo traduz para cada banco.
 """
 import os
+import re
 import sqlite3
 from pathlib import Path
 
@@ -68,18 +69,34 @@ NOVAS_COLS = {"ofertas": ["emissao TEXT", "vencimento TEXT", "indexador TEXT", "
                           "devedor_n TEXT", "devedor_tipo TEXT"]}
 
 
+def _colunas(con, tab):
+    if con.pg:
+        return {r["column_name"] for r in con.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = ?", (tab,))}
+    return {r[1] for r in con.execute(f"PRAGMA table_info({tab})")}
+
+
 def _migrar(con):
+    """Só altera o que falta. No Postgres, com lock_timeout curto: nunca fica na fila travando o site."""
     for tab, cols in NOVAS_COLS.items():
+        existentes = _colunas(con, tab)
         for c in cols:
+            if c.split()[0] in existentes:
+                continue
             try:
-                con.execute(f"ALTER TABLE {tab} ADD COLUMN {'IF NOT EXISTS ' if con.pg else ''}{c}")
+                con.execute(f"ALTER TABLE {tab} ADD COLUMN {c}")
                 con.commit()
-            except Exception:  # SQLite: coluna já existe
+            except Exception as e:
                 if con.pg:
                     con.raw.rollback()
-    con.execute("CREATE INDEX IF NOT EXISTS ix_of_dev ON ofertas(devedor_n)")
-    con.execute("CREATE INDEX IF NOT EXISTS ix_of_cdev ON ofertas(cnpj_devedor)")
-    con.commit()
+                    print(f"migração adiada ({tab}.{c.split()[0]}): {type(e).__name__}")
+    for ix, tab, col in (("ix_of_dev", "ofertas", "devedor_n"), ("ix_of_cdev", "ofertas", "cnpj_devedor")):
+        try:
+            con.execute(f"CREATE INDEX IF NOT EXISTS {ix} ON {tab}({col})")
+            con.commit()
+        except Exception:
+            if con.pg:
+                con.raw.rollback()
 
 
 class Con:
@@ -123,10 +140,25 @@ def conectar(caminho=None, url=None, ddl=True):
         con = Con(psycopg.connect(url, row_factory=dict_row, prepare_threshold=None, connect_timeout=10), pg=True)
         if not ddl:
             return con
+        con.execute("SET lock_timeout = '3s'")
+        existentes = {r["table_name"] for r in con.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")}
         for stmt in filter(str.strip, SCHEMA.split(";")):
-            con.execute(stmt)
-        con.commit()
+            m = re.search(r"CREATE (TABLE|INDEX) IF NOT EXISTS (\w+)(?: ON (\w+))?", stmt)
+            if m and m.group(1) == "TABLE" and m.group(2) in existentes:
+                continue
+            if m and m.group(1) == "INDEX" and m.group(3) in existentes:
+                if con.execute("SELECT 1 FROM pg_indexes WHERE indexname = ?", (m.group(2),)).fetchone():
+                    continue
+            try:
+                con.execute(stmt)
+                con.commit()
+            except Exception as e:
+                con.raw.rollback()
+                print(f"DDL adiado: {type(e).__name__}: {stmt.strip()[:60]}")
         _migrar(con)
+        con.execute("SET lock_timeout = 0")
+        con.commit()
         return con
     caminho = caminho or DB
     Path(caminho).parent.mkdir(parents=True, exist_ok=True)
