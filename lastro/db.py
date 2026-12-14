@@ -8,7 +8,7 @@ from pathlib import Path
 
 DB = Path(__file__).resolve().parent.parent / "dados" / "lastro.db"
 
-PK = {"ofertas": "id", "negocios": "id_negocio", "mapa_risco": "codigo_if", "empresas": "cnpj", "precos_anbima": "codigo_if, data"}
+PK = {"entidades": "nome_n", "ofertas": "id", "negocios": "id_negocio", "mapa_risco": "codigo_if", "empresas": "cnpj", "precos_anbima": "codigo_if, data"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ofertas (
@@ -37,6 +37,11 @@ CREATE TABLE IF NOT EXISTS empresas (
   cnpj TEXT PRIMARY KEY, nome TEXT, nome_n TEXT, setor TEXT,
   resumo TEXT, segmentos TEXT, concorrentes TEXT
 );
+CREATE TABLE IF NOT EXISTS entidades (       -- razão social -> grupo econômico
+  nome_n TEXT PRIMARY KEY, nome TEXT, cnpj TEXT, grupo TEXT, origem TEXT,
+  papeis TEXT, n DOUBLE PRECISION, vol DOUBLE PRECISION
+);
+CREATE INDEX IF NOT EXISTS ix_ent_grupo ON entidades(grupo);
 CREATE TABLE IF NOT EXISTS precos_anbima (
   codigo_if TEXT, data TEXT, taxa_indicativa DOUBLE PRECISION, pu DOUBLE PRECISION,
   duration DOUBLE PRECISION, fonte TEXT, PRIMARY KEY (codigo_if, data)

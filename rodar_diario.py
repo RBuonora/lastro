@@ -5,7 +5,7 @@ No GitHub Actions roda sozinho às 19h30 (dias úteis): .github/workflows/diario
 """
 import sys
 
-from lastro import b3_negocios, cvm_ofertas, mapa_risco
+from lastro import b3_negocios, cvm_ofertas, grupos, mapa_risco
 from lastro.db import conectar
 
 if __name__ == "__main__":
@@ -20,9 +20,11 @@ if __name__ == "__main__":
     b3_negocios.importar_pasta(con=con)
     if mapa_risco.CSV.exists():
         print("mapa_risco:", mapa_risco.importar(con), "papéis")
+    ent = grupos.reconstruir(con)
+    print(f"grupos: {len(ent)} razões sociais em {ent.grupo.nunique()} grupos ({(ent.origem == 'manual').sum()} por regra manual)")
     p = mapa_risco.pendentes(con)
     print(f"{len(p)} CRI/CRA negociados sem devedor mapeado → {mapa_risco.PEND}")
-    for t in ("ofertas", "negocios", "mapa_risco"):
+    for t in ("ofertas", "negocios", "mapa_risco", "entidades"):
         print(t, list(con.execute(f"SELECT COUNT(*) AS n FROM {t}").fetchone().values() if con.pg else con.execute(f"SELECT COUNT(*) FROM {t}").fetchone())[0])
     if falhas:
         sys.exit("Falhas: " + " | ".join(falhas))  # job fica vermelho e o GitHub te avisa por e-mail

@@ -1,10 +1,11 @@
-"""Consulta principal: dado um nome/CNPJ/código, devolve tudo que é risco daquela empresa.
+"""Consulta por GRUPO econômico.
 
-Regra do ponto 2: CRI/CRA entram pela tabela mapa_risco (devedor), nunca pelo nome do
-emissor legal (securitizadora). Se a busca bater numa securitizadora, a resposta avisa e
-lista os devedores dela.
+- buscar(q): autocomplete de grupos (e papéis/securitizadoras).
+- grupo(nome): todas as razões sociais do grupo e tudo que é risco delas:
+  debêntures/NC/NP pelo emissor; CRI/CRA pelo DEVEDOR (CVM ou mapa_risco), nunca pela securitizadora.
+- empresa(q): resolve um texto livre para o grupo e chama grupo().
 
-    python -m lastro.consulta "Cerrado Agro"
+    python -m lastro.consulta "Rumo"
 """
 import argparse
 import json
@@ -12,113 +13,111 @@ import json
 from .db import conectar
 from .util import norm_nome, so_digitos
 
-SECURIT = ("CRI", "CRA")
+SECURIT = ("CRI", "CRA", "OUTROS TITULOS DE SECURITIZACA")
+DIRETOS = ("DEB", "NC", "NOTAS PROMISSORIAS")
 
 
-def _ultimos(con, codigo, n=10):
-    return [dict(r) for r in con.execute(
-        """SELECT data, hora, quantidade, pu, taxa, volume, origem, situacao FROM negocios
-           WHERE codigo_if=? AND COALESCE(situacao,'') NOT LIKE 'Cancelado%'
-           ORDER BY data DESC, hora DESC LIMIT ?""", (codigo, n))]
+def _ph(xs):
+    return ",".join("?" * len(xs))
+
+
+def _dicts(cur):
+    return [dict(r) for r in cur]
 
 
 def buscar(con, q, limite=10):
-    """Autocomplete: empresas (devedores/emissores), papéis e securitizadoras."""
     qn, qd, qu = norm_nome(q), so_digitos(q), q.strip().upper()
-    out, vistos = [], set()
-    qn = qn or "§"
+    out = []
+    if qn:
+        pref = f"% {qn}%"
+        out += [dict(tipo="grupo", **r) for r in _dicts(con.execute(
+            f"""SELECT grupo, COUNT(*) AS entidades, SUM(vol) AS volume, SUM(n) AS ofertas,
+                       MAX(CASE WHEN (' '||grupo) LIKE ? THEN 1 ELSE 0 END) AS pelo_nome
+                FROM entidades WHERE (' '||grupo) LIKE ? OR (' '||nome_n) LIKE ? {"OR cnpj LIKE ?" if len(qd) >= 8 else ""}
+                GROUP BY grupo ORDER BY pelo_nome DESC, SUM(vol) DESC LIMIT ?""",
+            (pref, pref, pref) + ((qd[:8] + "%",) if len(qd) >= 8 else ()) + (limite,)))]
+    out += [dict(tipo="papel", codigo_if=r["codigo_if"], instrumento=r["tipo"]) for r in _dicts(con.execute(
+        "SELECT DISTINCT codigo_if, tipo FROM negocios WHERE codigo_if LIKE ? LIMIT 5", (qu + "%",)))]
+    if qn:
+        out += [dict(tipo="securitizadora", nome=r["emissor"]) for r in _dicts(con.execute(
+            "SELECT DISTINCT emissor FROM ofertas WHERE tipo IN ('CRI','CRA') AND (' '||emissor_n) LIKE ? LIMIT 3", (f"% {qn}%",)))]
+    return out[:limite + 8]
 
-    def add(item):
-        k = (item["tipo"], item["chave"])
-        if k not in vistos:
-            vistos.add(k)
-            out.append(item)
 
-    like = f"% {qn}%"   # autocomplete: palavra que começa com o termo
-    for r in con.execute("SELECT DISTINCT devedor, cnpj_devedor FROM mapa_risco WHERE (' '||COALESCE(devedor_n,'')||' ') LIKE ? OR (CAST(? AS TEXT)<>'' AND cnpj_devedor=?)", (like, qd, qd)):
-        add(dict(tipo="empresa", chave=r["devedor"], cnpj=r["cnpj_devedor"]))
-    for r in con.execute("SELECT DISTINCT devedor, cnpj_devedor FROM ofertas WHERE tipo IN ('CRI','CRA') AND ((' '||COALESCE(devedor_n,'')||' ') LIKE ? OR (CAST(? AS TEXT)<>'' AND cnpj_devedor=?)) LIMIT 20", (like, qd, qd)):
-        add(dict(tipo="empresa", chave=r["devedor"], cnpj=r["cnpj_devedor"], via="devedor CRI/CRA"))
-    for r in con.execute("SELECT DISTINCT emissor, cnpj_emissor FROM ofertas WHERE tipo NOT IN ('CRI','CRA') AND ((' '||COALESCE(emissor_n,'')||' ') LIKE ? OR (CAST(? AS TEXT)<>'' AND cnpj_emissor=?)) LIMIT 20", (like, qd, qd)):
-        add(dict(tipo="empresa", chave=r["emissor"], cnpj=r["cnpj_emissor"]))
-    for r in con.execute("SELECT DISTINCT emissor FROM negocios WHERE tipo NOT IN ('CRI','CRA') AND (' '||COALESCE(emissor_n,'')||' ') LIKE ? LIMIT 20", (like,)):
-        add(dict(tipo="empresa", chave=r["emissor"], cnpj=None))
-    for r in con.execute("SELECT DISTINCT codigo_if, tipo FROM negocios WHERE codigo_if LIKE ? LIMIT 10", (f"{qu}%",)):
-        add(dict(tipo="papel", chave=r["codigo_if"], instrumento=r["tipo"]))
-    for r in con.execute("SELECT DISTINCT emissor FROM negocios WHERE tipo IN ('CRI','CRA') AND (' '||COALESCE(emissor_n,'')||' ') LIKE ? LIMIT 5", (like,)):
-        add(dict(tipo="securitizadora", chave=r["emissor"]))
-    return out[:limite]
+def resolver(con, q):
+    """Texto livre -> nome do grupo (grupo exato > razão social contendo a palavra > CNPJ)."""
+    qn, qd = norm_nome(q), so_digitos(q)
+    r = con.execute("SELECT grupo FROM entidades WHERE grupo = ? LIMIT 1", (qn,)).fetchone()
+    if not r and len(qd) >= 8:
+        r = con.execute("SELECT grupo FROM entidades WHERE cnpj LIKE ? LIMIT 1", (qd[:8] + "%",)).fetchone()
+    if not r and qn:
+        r = con.execute("SELECT grupo FROM entidades WHERE (' '||nome_n||' ') LIKE ? ORDER BY vol DESC LIMIT 1", (f"% {qn} %",)).fetchone()
+    return (r["grupo"] if r else None)
+
+
+def _ultimos(con, codigo, n=10):
+    return _dicts(con.execute(
+        """SELECT data, hora, quantidade, pu, taxa, volume, origem, situacao FROM negocios
+           WHERE codigo_if=? AND COALESCE(situacao,'') NOT LIKE 'Cancelado%'
+           ORDER BY data DESC, hora DESC LIMIT ?""", (codigo, n)))
+
+
+def grupo(con, nome_grupo):
+    ent = _dicts(con.execute("SELECT nome, nome_n, cnpj, papeis, n, vol, origem FROM entidades WHERE grupo=? ORDER BY vol DESC", (nome_grupo,)))
+    if not ent:
+        return dict(grupo=nome_grupo, entidades=[], ofertas_cvm=[], papeis=[])
+    nomes = [e["nome_n"] for e in ent]
+    ofertas = _dicts(con.execute(
+        f"""SELECT tipo, emissor, cnpj_emissor, emissao, serie, data, vencimento, volume, indexador, juros,
+                   especie, incentivada, lider, devedor, cnpj_devedor, lastro, status,
+                   CASE WHEN tipo IN ({_ph(SECURIT)}) THEN devedor ELSE emissor END AS risco
+            FROM ofertas
+            WHERE (tipo IN ({_ph(DIRETOS)}) AND emissor_n IN ({_ph(nomes)}))
+               OR (tipo IN ({_ph(SECURIT)}) AND devedor_n IN ({_ph(nomes)}))
+            ORDER BY data DESC""", SECURIT + DIRETOS + tuple(nomes) + SECURIT + tuple(nomes)))
+    papeis = {}
+    for m in _dicts(con.execute(f"SELECT * FROM mapa_risco WHERE devedor_n IN ({_ph(nomes)})", nomes)):
+        papeis[m["codigo_if"]] = dict(codigo_if=m["codigo_if"], tipo=m["tipo"], veiculo=m["veiculo"], risco=m["devedor"],
+                                     lastro=m["lastro"], fonte_risco=m["fonte"] or "mapa")
+    for r in _dicts(con.execute(f"SELECT DISTINCT codigo_if, tipo, emissor FROM negocios WHERE tipo NOT IN ('CRI','CRA') AND emissor_n IN ({_ph(nomes)})", nomes)):
+        papeis.setdefault(r["codigo_if"], dict(codigo_if=r["codigo_if"], tipo=r["tipo"], veiculo=None, risco=r["emissor"],
+                                               lastro=None, fonte_risco="emissor B3"))
+    for p in papeis.values():
+        p["negocios"] = _ultimos(con, p["codigo_if"])
+        p["ultimo_negocio"] = p["negocios"][0] if p["negocios"] else None
+    ordem = {"DEB": 0, "NC": 1, "CRI": 2, "CRA": 3}
+    return dict(grupo=nome_grupo, entidades=ent, ofertas_cvm=ofertas,
+                papeis=sorted(papeis.values(), key=lambda p: (ordem.get(p["tipo"], 9), p["codigo_if"])))
 
 
 def empresa(con, q):
-    qn, qd = norm_nome(q), so_digitos(q)
-    like = f"% {qn} %"
-    papeis = {}
-
-    # 1) CRI/CRA (e qualquer papel mapeado) pelo DEVEDOR
-    for m in con.execute("""SELECT * FROM mapa_risco WHERE (' '||COALESCE(devedor_n,'')||' ') LIKE ? OR (CAST(? AS TEXT)<>'' AND cnpj_devedor=?)
-                            OR (grupo<>'' AND grupo LIKE ?)""", (like, qd, qd, f"%{q.strip()}%")):
-        papeis[m["codigo_if"]] = dict(codigo_if=m["codigo_if"], tipo=m["tipo"], veiculo=m["veiculo"],
-                                     devedor=m["devedor"], cnpj_devedor=m["cnpj_devedor"],
-                                     grupo=m["grupo"], lastro=m["lastro"], fonte_risco=m["fonte"] or "mapa")
-
-    # 2) Debêntures/NC negociadas na B3: aqui o emissor legal É o devedor
-    for r in con.execute("""SELECT DISTINCT codigo_if, tipo, emissor FROM negocios
-                            WHERE tipo NOT IN ('CRI','CRA') AND (' '||COALESCE(emissor_n,'')||' ') LIKE ?""", (like,)):
-        papeis.setdefault(r["codigo_if"], dict(codigo_if=r["codigo_if"], tipo=r["tipo"], veiculo=None,
-                                               devedor=r["emissor"], cnpj_devedor=None, grupo=None,
-                                               lastro=None, fonte_risco="emissor B3"))
-
-    for p in papeis.values():
-        neg = _ultimos(con, p["codigo_if"])
-        p["ultimo_negocio"] = neg[0] if neg else None
-        p["negocios"] = neg
-
-    # 3) Ofertas na CVM (emissor direto, ou devedor quando a CVM informa)
-    ofertas = [dict(r) for r in con.execute(
-        """SELECT tipo, emissor, cnpj_emissor, emissao, serie, data, vencimento, volume, indexador, juros,
-                  especie, incentivada, lider, devedor, cnpj_devedor, lastro, status FROM ofertas
-           WHERE tipo IN ('DEB','NC','CRI','CRA','NOTAS PROMISSORIAS','OUTROS TITULOS DE SECURITIZACA')
-             AND ((tipo NOT IN ('CRI','CRA','OUTROS TITULOS DE SECURITIZACA') AND ((' '||COALESCE(emissor_n,'')||' ') LIKE ? OR (CAST(? AS TEXT)<>'' AND cnpj_emissor=?)))
-              OR (tipo IN ('CRI','CRA','OUTROS TITULOS DE SECURITIZACA') AND ((' '||COALESCE(devedor_n,'')||' ') LIKE ? OR (CAST(? AS TEXT)<>'' AND cnpj_devedor=?))))
-           ORDER BY data DESC""", (like, qd, qd, like, qd, qd))]
-
-    # 4) Busca caiu numa securitizadora?
-    aviso = None
-    sec = con.execute("SELECT DISTINCT emissor FROM negocios WHERE tipo IN ('CRI','CRA') AND (' '||COALESCE(emissor_n,'')||' ') LIKE ? LIMIT 1", (like,)).fetchone()
-    if sec and not any(p["tipo"] not in SECURIT for p in papeis.values()):
-        alvo = norm_nome(sec["emissor"])
-        cont = {}
-        for r in con.execute("SELECT devedor, cnpj_devedor, veiculo FROM mapa_risco"):
-            v = norm_nome(r["veiculo"])
-            if v and (v in alvo or alvo in v):
-                k = (r["devedor"], r["cnpj_devedor"])
-                cont[k] = cont.get(k, 0) + 1
-        devs = [dict(devedor=d, cnpj_devedor=c, papeis=n) for (d, c), n in sorted(cont.items(), key=lambda x: -x[1])]
-        aviso = dict(msg=f"'{sec['emissor']}' é securitizadora: o risco está nos devedores dos papéis.", devedores=devs)
-
-    perfil = con.execute("SELECT * FROM empresas WHERE nome_n LIKE ? OR (CAST(? AS TEXT)<>'' AND cnpj=?) LIMIT 1", (like, qd, qd)).fetchone()
-    ordem = {"DEB": 0, "NC": 1, "CRI": 2, "CRA": 3}
-    return dict(consulta=q, perfil=dict(perfil) if perfil else None,
-                papeis=sorted(papeis.values(), key=lambda p: (ordem.get(p["tipo"], 9), p["codigo_if"])),
-                ofertas_cvm=ofertas, aviso=aviso)
+    g = resolver(con, q)
+    res = grupo(con, g) if g else dict(grupo=None, entidades=[], ofertas_cvm=[], papeis=[])
+    res["consulta"] = q
+    res["aviso"] = None
+    sec = con.execute("SELECT DISTINCT emissor FROM ofertas WHERE tipo IN ('CRI','CRA') AND (' '||emissor_n||' ') LIKE ? LIMIT 1",
+                      (f"% {norm_nome(q)} %",)).fetchone()
+    if sec and not res["entidades"]:
+        devs = _dicts(con.execute(
+            """SELECT e.grupo, COUNT(*) AS ofertas, SUM(o.volume) AS volume FROM ofertas o JOIN entidades e ON e.nome_n=o.devedor_n
+               WHERE o.tipo IN ('CRI','CRA') AND o.emissor=? GROUP BY e.grupo ORDER BY SUM(o.volume) DESC LIMIT 20""", (sec["emissor"],)))
+        res["aviso"] = dict(msg=f"'{sec['emissor']}' é securitizadora: o risco está nos devedores.", grupos_devedores=devs)
+    return res
 
 
-def _imprimir(res):
-    if res["aviso"]:
-        print("⚠", res["aviso"]["msg"])
-        for d in res["aviso"]["devedores"]:
-            print(f"   - {d['devedor']} ({d['papeis']} papéis)")
-    print(f"\nPapéis com risco de '{res['consulta']}': {len(res['papeis'])}")
-    print(f"{'Código':<14}{'Tipo':<6}{'Devedor':<30}{'Via':<26}{'Último':<12}{'Taxa':>8}")
-    for p in res["papeis"]:
-        u = p["ultimo_negocio"] or {}
-        taxa = f"{u['taxa']:.2f}%" if u.get("taxa") is not None else "—"
-        print(f"{p['codigo_if']:<14}{p['tipo']:<6}{(p['devedor'] or '')[:29]:<30}{(p['veiculo'] or '')[:25]:<26}{u.get('data') or 'sem negócio':<12}{taxa:>8}")
-    print(f"\nOfertas na CVM: {len(res['ofertas_cvm'])}")
-    for o in res["ofertas_cvm"][:15]:
+def _imprimir(r):
+    if r.get("aviso"):
+        print("⚠", r["aviso"]["msg"])
+        for d in r["aviso"]["grupos_devedores"]:
+            print(f"   - {d['grupo']}: {d['ofertas']} ofertas")
+    print(f"\nGRUPO {r['grupo']} — {len(r['entidades'])} razões sociais")
+    for e in r["entidades"]:
+        print(f"   {e['nome'][:55]:<57}{e['cnpj'] or '':<16}{e['papeis']:<16}{(e['vol'] or 0)/1e6:>10,.0f} mi  [{e['origem']}]")
+    print(f"\nOfertas na CVM: {len(r['ofertas_cvm'])}")
+    for o in r["ofertas_cvm"][:25]:
         vol = f"R$ {o['volume']/1e6:,.0f} mi" if o["volume"] else ""
-        print(f"  {o['data'] or '':<12}{o['tipo'] or '':<6}{(o['emissor'] or '')[:40]:<42}{vol}")
+        via = f" via {o['emissor'][:28]}" if o["tipo"] in SECURIT else ""
+        print(f"  {o['data'] or '':<12}{o['tipo'][:4]:<5}{(o['risco'] or '')[:40]:<42}{vol:>14}{via}")
 
 
 if __name__ == "__main__":
@@ -126,5 +125,5 @@ if __name__ == "__main__":
     ap.add_argument("q")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
-    r = empresa(conectar(), a.q)
-    print(json.dumps(r, ensure_ascii=False, indent=2, default=str)) if a.json else _imprimir(r)
+    res = empresa(conectar(), a.q)
+    print(json.dumps(res, ensure_ascii=False, indent=2, default=str)) if a.json else _imprimir(res)

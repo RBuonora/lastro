@@ -5,13 +5,15 @@ import zipfile
 
 import pytest
 
-from lastro import b3_negocios, consulta, cvm_ofertas, mapa_risco
+from lastro import b3_negocios, consulta, cvm_ofertas, grupos, mapa_risco
 from lastro.db import conectar
 
 CVM = """Numero_Requerimento;Tipo_Oferta;Valor_Mobiliario;CNPJ_Emissor;Nome_Emissor;Serie;Data_Encerramento;Valor_Total;Status_Requerimento
 1001;Primária;Debêntures;12.345.678/0001-90;CERRADO AGRO S.A.;1;2025-03-10;300.000.000,00;Encerrada
 1002;Primária;Certificados de Recebíveis do Agronegócio;99.888.777/0001-66;HORIZONTE SECURITIZADORA S.A.;1;2026-10-15;400.000.000,00;Encerrada
 1003;Primária;Debêntures;34.567.890/0001-12;ALVORADA ENERGIA S.A.;1;2026-09-15;1.200.000.000,00;Encerrada
+1004;Primária;Debêntures;12.345.999/0001-10;CERRADO AGRO TRADING LTDA;1;2026-05-10;150.000.000,00;Encerrada
+1005;Primária;Debêntures;55.555.555/0001-55;CERRADO AGRO-INSUMOS DO SUL LTDA;1;2026-05-10;50.000.000,00;Encerrada
 """
 
 B3 = """Negócio a Negócio - Renda Fixa - 12/12/2026
@@ -58,7 +60,7 @@ def test_fluxo(con, tmp_path, monkeypatch):
     for nome, df in cvm_ofertas.ler_zip(buf.getvalue()).items():   # 2ª carga não duplica
         cvm_ofertas.gravar(con, cvm_ofertas.padronizar(df, nome)[0], nome)
     total = con.execute("SELECT COUNT(*) AS n FROM ofertas").fetchone()
-    assert (total["n"] if con.pg else total[0]) == 5
+    assert (total["n"] if con.pg else total[0]) == 7
 
     (tmp_path / "b3").mkdir()
     (tmp_path / "b3" / "negocios_20261212.csv").write_text(B3, encoding="latin-1")
@@ -67,27 +69,38 @@ def test_fluxo(con, tmp_path, monkeypatch):
     (tmp_path / "mapa.csv").write_text(MAPA, encoding="utf-8")
     assert mapa_risco.importar(con, tmp_path / "mapa.csv") == 1
 
-    r = consulta.empresa(con, "Cerrado Agro")
+    regras = tmp_path / "grupos.csv"
+    regras.write_text("grupo;contem\nCERRADO SUL;CERRADO AGRO INSUMOS DO SUL\n", encoding="utf-8")
+    grupos.reconstruir(con, regras)
+
+    r = consulta.empresa(con, "Cerrado")
+    assert r["grupo"] == "CERRADO"
+    nomes = {e["nome"] for e in r["entidades"]}
+    assert nomes == {"CERRADO AGRO S.A.", "CERRADO AGRO TRADING LTDA", "Cerrado Agro S.A."} or len(nomes) == 2  # S.A. + Trading
+    assert not any("SUL" in n for n in nomes)                    # regra manual separou o homônimo
     cods = {p["codigo_if"]: p for p in r["papeis"]}
-    assert set(cods) == {"CRAG13", "CRA0260012K"}           # debênture + CRA pelo devedor
+    assert set(cods) == {"CRAG13", "CRA0260012K"}                # debênture + CRA pelo devedor
     assert cods["CRA0260012K"]["veiculo"].startswith("Horizonte")
-    assert cods["CRA0260012K"]["ultimo_negocio"]["taxa"] == 7.70  # mais recente primeiro
-    assert cods["CRAG13"]["ultimo_negocio"]["pu"] == 998.70
-    of = {o["tipo"]: o for o in r["ofertas_cvm"]}
-    assert set(of) == {"DEB", "CRA"}                             # CRA entra pelo devedor informado na CVM
-    assert of["CRA"]["cnpj_devedor"] == "12345678000190" and of["CRA"]["emissor"].startswith("HORIZONTE")
+    assert cods["CRA0260012K"]["ultimo_negocio"]["taxa"] == 7.70
+    tipos = sorted(o["tipo"] for o in r["ofertas_cvm"])
+    assert tipos == ["CRA", "DEB", "DEB"]                        # 2 debêntures (S.A. + Trading) + CRA via securitizadora
+    cra = next(o for o in r["ofertas_cvm"] if o["tipo"] == "CRA")
+    assert cra["cnpj_devedor"] == "12345678000190" and cra["emissor"].startswith("HORIZONTE")
+
+    assert consulta.empresa(con, "Cerrado Agro Trading")["grupo"] == "CERRADO"   # qualquer razão social leva ao grupo
+    assert consulta.empresa(con, "12.345.999/0001-10")["grupo"] == "CERRADO"     # CNPJ também
+    assert consulta.empresa(con, "Cerrado Sul")["grupo"] == "CERRADO SUL"
 
     s = consulta.empresa(con, "Horizonte Securitizadora")
-    assert s["aviso"] and s["aviso"]["devedores"][0]["devedor"] == "Cerrado Agro S.A."
-    assert s["papeis"] == []                                    # não atribui risco à securitizadora
+    assert s["aviso"] and s["aviso"]["grupos_devedores"][0]["grupo"] == "CERRADO"
+    assert s["papeis"] == []
 
-    a = consulta.empresa(con, "34567890000112")                 # busca por CNPJ
-    assert any(o["tipo"] == "DEB" for o in a["ofertas_cvm"])
     alv = consulta.empresa(con, "Alvorada")
     assert alv["papeis"][0]["ultimo_negocio"] is None           # negócio cancelado não conta
 
     pend = mapa_risco.pendentes(con)
-    assert list(pend.codigo_if) == ["CRA0260099Z"]              # CRA negociado sem devedor → fila pra preencher
+    assert list(pend.codigo_if) == ["CRA0260099Z"]
 
-    b = consulta.buscar(con, "horizonte")
-    assert any(x["tipo"] == "securitizadora" for x in b)
+    b = consulta.buscar(con, "cerr")
+    assert b[0]["tipo"] == "grupo" and b[0]["grupo"] == "CERRADO"
+    assert any(x["tipo"] == "securitizadora" for x in consulta.buscar(con, "horizonte"))

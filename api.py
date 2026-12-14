@@ -2,7 +2,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from lastro.consulta import buscar, empresa
+from lastro.consulta import buscar, empresa, grupo
 from lastro.db import conectar
 
 app = FastAPI(title="Lastro — crédito privado")
@@ -17,6 +17,11 @@ def api_buscar(q: str):
 @app.get("/empresa")
 def api_empresa(q: str):
     return empresa(conectar(), q)
+
+
+@app.get("/grupo/{nome}")
+def api_grupo(nome: str):
+    return grupo(conectar(), nome)
 
 
 @app.get("/papel/{codigo}")
