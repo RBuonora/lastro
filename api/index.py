@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response  # noqa: E402
-from fastapi.responses import JSONResponse  # noqa: E402
+from fastapi.responses import HTMLResponse, JSONResponse  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
 from lastro.consulta import buscar, empresa, grupo  # noqa: E402
@@ -113,6 +113,14 @@ def destaques(con=Depends(db)):
         GROUP BY e.grupo ORDER BY SUM(o.volume) DESC LIMIT 18""",
         (time.strftime("%Y-%m-%d", time.localtime(time.time() - 730 * 86400)),))
     return [dict(r) for r in rows]
+
+
+PAGINA = Path(__file__).resolve().parent.parent / "index.html"
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def pagina():
+    return HTMLResponse(PAGINA.read_text(encoding="utf-8"), headers={"Cache-Control": "no-cache", "X-Robots-Tag": "noindex"})
 
 
 # A Vercel entrega tudo como /api/index; o caminho original vem em ?__rota= (vercel.json).

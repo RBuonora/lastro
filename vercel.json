@@ -1,7 +1,7 @@
 {
   "functions": {
     "api/index.py": {
-      "includeFiles": "lastro/**",
+      "includeFiles": "{lastro/**,index.html}",
       "maxDuration": 30
     }
   },
