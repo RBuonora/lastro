@@ -11,13 +11,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response  # noqa: E402
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
 from lastro.consulta import buscar, empresa, grupo  # noqa: E402
 from lastro.db import conectar  # noqa: E402
 
 app = FastAPI(title="Lastro", docs_url=None, redoc_url=None)
+r = APIRouter()
 COOKIE, VALIDADE = "lastro", 30 * 24 * 3600
 
 
@@ -51,7 +53,7 @@ class Login(BaseModel):
     senha: str
 
 
-@app.post("/api/login")
+@r.post("/login")
 def login(dados: Login, response: Response):
     if not hmac.compare_digest(dados.senha.encode(), _senha().encode()):
         time.sleep(1)
@@ -61,13 +63,13 @@ def login(dados: Login, response: Response):
     return {"ok": True}
 
 
-@app.post("/api/logout")
+@r.post("/logout")
 def logout(response: Response):
     response.delete_cookie(COOKIE)
     return {"ok": True}
 
 
-@app.get("/api/saude")
+@r.get("/saude")
 def saude():
     """Sem login: só diz se a base responde (sem dados)."""
     try:
@@ -79,27 +81,27 @@ def saude():
         return {"ok": False, "erro": type(e).__name__, "senha_configurada": bool(os.environ.get("LASTRO_SENHA"))}
 
 
-@app.get("/api/eu", dependencies=[Depends(autenticado)])
+@r.get("/eu", dependencies=[Depends(autenticado)])
 def eu():
     return {"ok": True}
 
 
-@app.get("/api/buscar", dependencies=[Depends(autenticado)])
+@r.get("/buscar", dependencies=[Depends(autenticado)])
 def api_buscar(q: str, con=Depends(db)):
     return buscar(con, q)
 
 
-@app.get("/api/grupo/{nome}", dependencies=[Depends(autenticado)])
+@r.get("/grupo/{nome}", dependencies=[Depends(autenticado)])
 def api_grupo(nome: str, con=Depends(db)):
     return grupo(con, nome)
 
 
-@app.get("/api/empresa", dependencies=[Depends(autenticado)])
+@r.get("/empresa", dependencies=[Depends(autenticado)])
 def api_empresa(q: str, con=Depends(db)):
     return empresa(con, q)
 
 
-@app.get("/api/destaques", dependencies=[Depends(autenticado)])
+@r.get("/destaques", dependencies=[Depends(autenticado)])
 def destaques(con=Depends(db)):
     """Grupos com mais volume emitido nos últimos 24 meses (tela inicial)."""
     rows = con.execute("""
@@ -111,3 +113,13 @@ def destaques(con=Depends(db)):
         GROUP BY e.grupo ORDER BY SUM(o.volume) DESC LIMIT 18""",
         (time.strftime("%Y-%m-%d", time.localtime(time.time() - 730 * 86400)),))
     return [dict(r) for r in rows]
+
+
+# A Vercel pode entregar o caminho com ou sem o prefixo /api: aceita os dois.
+app.include_router(r, prefix="/api")
+app.include_router(r)
+
+
+@app.exception_handler(404)
+async def nao_achou(request: Request, exc):
+    return JSONResponse({"detail": "Not Found", "path": request.url.path}, status_code=404)
