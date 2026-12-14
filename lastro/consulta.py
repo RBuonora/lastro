@@ -69,7 +69,7 @@ def grupo(con, nome_grupo):
     nomes = [e["nome_n"] for e in ent]
     ofertas = _dicts(con.execute(
         f"""SELECT tipo, emissor, cnpj_emissor, emissao, serie, data, vencimento, volume, indexador, juros,
-                   especie, incentivada, lider, devedor, cnpj_devedor, lastro, status,
+                   especie, incentivada, lider, devedor, cnpj_devedor, lastro, garantias, devedor_texto, status,
                    CASE WHEN tipo IN ({_ph(SECURIT)}) THEN devedor ELSE emissor END AS risco
             FROM ofertas
             WHERE (tipo IN ({_ph(DIRETOS)}) AND emissor_n IN ({_ph(nomes)}))

@@ -101,12 +101,14 @@ class Con:
         self.raw.close()
 
 
-def conectar(caminho=None, url=None):
+def conectar(caminho=None, url=None, ddl=True):
     url = url if url is not None else (None if caminho else os.environ.get("DATABASE_URL"))
     if url:
         import psycopg
         from psycopg.rows import dict_row
-        con = Con(psycopg.connect(url, row_factory=dict_row, prepare_threshold=None), pg=True)
+        con = Con(psycopg.connect(url, row_factory=dict_row, prepare_threshold=None, connect_timeout=10), pg=True)
+        if not ddl:
+            return con
         for stmt in filter(str.strip, SCHEMA.split(";")):
             con.execute(stmt)
         con.commit()

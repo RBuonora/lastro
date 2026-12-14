@@ -9,7 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.12", cache: pip }
-      - run: pip install -r requirements.txt
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements-job.txt }
+      - run: pip install -r requirements-job.txt
       - env: { DATABASE_URL: "${{ secrets.DATABASE_URL }}" }
         run: python diagnostico.py ${{ inputs.empresas }}

@@ -20,7 +20,8 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r requirements.txt
+          cache-dependency-path: requirements-job.txt
+      - run: pip install -r requirements-job.txt
       - name: Testes
         run: python -m pytest -q tests
       - name: Carga (CVM + arquivos B3 + mapa de risco)

@@ -1,0 +1,8 @@
+dados/
+tests/
+.github/
+diagnostico.py
+rodar_diario.py
+api_local.py
+requirements-job.txt
+*.csv
