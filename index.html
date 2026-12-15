@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef1f4);--mut:light-dark(#5b6672,#97a3af);--line:light-dark(#e3e7eb,#252c33);--soft:light-dark(#f4f6f8,#171d23);--y:#ffd84a;--yi:#101418;--sl:light-dark(#3d4a57,#b8c3ce);--deb:light-dark(#101418,#eef1f4);--cri:light-dark(#2f6fb0,#6fa8e0);--cra:light-dark(#3f8a4b,#7cc489);--out:light-dark(#9aa5b1,#5b6672)}
+:root[data-tema=escuro]{color-scheme:dark}:root[data-tema=claro]{color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{line-height:1.08;margin:0;font-weight:800}
@@ -21,6 +22,7 @@ button,input{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}.stack td:empty{display:none}}
 </style>
+<script>try{document.documentElement.dataset.tema=localStorage.getItem('bcp-tema')||'escuro'}catch(e){document.documentElement.dataset.tema='escuro'}</script>
 </head>
 <body>
 
@@ -58,6 +60,8 @@ header .wrap{display:flex;gap:16px;align-items:center;min-height:68px;flex-wrap:
 #sug small{color:var(--mut);white-space:nowrap}
 #sug .h{font-size:12px;color:var(--mut);padding:8px 14px 2px;font-weight:700}
 .sair{border:1px solid var(--line);background:none;border-radius:8px;padding:8px 12px;min-height:44px;cursor:pointer;color:var(--mut);font-weight:600}
+.tema{display:grid;place-items:center;min-width:44px;padding:0}
+.tema .lua{display:none}:root[data-tema=claro] .tema .lua{display:block}:root[data-tema=claro] .tema .sol{display:none}
 </style>
 <header><div class="wrap">
   <button class="logo" id="home" aria-label="Início"><i></i>Buonora CP</button>
@@ -66,6 +70,7 @@ header .wrap{display:flex;gap:16px;align-items:center;min-height:68px;flex-wrap:
     <input id="q" autocomplete="off" placeholder="Grupo, razão social, CNPJ ou securitizadora" aria-label="Buscar">
     <div id="sug" role="listbox" hidden></div>
   </div>
+  <button class="sair tema" id="tema" aria-label="Alternar modo claro/escuro" title="Modo claro/escuro"><svg class="sol" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg><svg class="lua" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
   <button class="sair" id="sair">Sair</button>
 </div></header>
 
@@ -217,6 +222,7 @@ function vista(v){$('#v-home').hidden=v!=='home';$('#v-grp').hidden=v!=='grp';wi
 $('#fl').addEventListener('submit',async e=>{e.preventDefault();$('#lerr').textContent='';
   const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({senha:$('#senha').value})});
   if(r.ok){$('#senha').value='';tela('app');rota()}else $('#lerr').textContent=r.status===503?'Senha ainda não configurada na Vercel.':'Senha incorreta.'});
+$('#tema').addEventListener('click',()=>{const r=document.documentElement,t=r.dataset.tema==='claro'?'escuro':'claro';r.dataset.tema=t;try{localStorage.setItem('bcp-tema',t)}catch(_){}});
 $('#sair').addEventListener('click',async()=>{await fetch('/api/logout',{method:'POST'});tela('login')});
 
 /* home */
