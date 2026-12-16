@@ -90,17 +90,28 @@ def casa(grupo, nome_ref, v):
     return all(t in tit for t in toks) and bool(PALAVRAS_EMPRESA.search(v["resumo"][:400]))
 
 
+def candidatos(q, n=5):
+    """Uma chamada só: busca + texto introdutório de cada resultado (sem uma requisição por verbete)."""
+    r = _get(WIKI_API, action="query", format="json", generator="search", gsrsearch=q, gsrlimit=n, gsrnamespace=0,
+             prop="extracts|pageprops", exintro=1, explaintext=1, exlimit=n, ppprop="disambiguation", redirects=1)
+    if r.status_code != 200:
+        return []
+    pags = sorted(r.json().get("query", {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
+    out = []
+    for p in pags:
+        if "disambiguation" in (p.get("pageprops") or {}) or not p.get("extract"):
+            continue
+        t = p["title"]
+        out.append(dict(titulo=t, resumo=p["extract"].strip(), url="https://pt.wikipedia.org/wiki/" + t.replace(" ", "_")))
+    return out
+
+
 def buscar_wikipedia(grupo, nome_ref):
     termo = re.sub(r"\b(S\.?A\.?|S/A|LTDA\.?)\b", "", nome_ref or grupo, flags=re.I).strip(" .-")
     for q in (f"{grupo.title()} empresa", termo):
-        r = _get(WIKI_API, action="query", list="search", srsearch=q, srlimit=4, format="json", srnamespace=0)
-        if r.status_code != 200:
-            continue
-        for h in r.json().get("query", {}).get("search", []):
-            v = verbete(h["title"])
-            if v and casa(grupo, nome_ref, v):
+        for v in candidatos(q):
+            if casa(grupo, nome_ref, v):
                 return v
-            time.sleep(0.2)
     return None
 
 
@@ -130,7 +141,7 @@ def atualizar_resumos(con, limite=150, idade_dias=120, tempo_max=None):
         con.execute("UPDATE grupo_perfil SET resumo=?, resumo_titulo=?, resumo_url=?, resumo_data=? WHERE grupo=?",
                     (v and v["resumo"][:1500], v and v["titulo"], v and v["url"], hoje, g))
         con.commit()
-        time.sleep(0.3)
+        time.sleep(0.1)
     return feitos, achados
 
 
