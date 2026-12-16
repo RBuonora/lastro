@@ -88,6 +88,9 @@ DEFINE_EMPRESA = re.compile(
     r"operadora|incorporadora|construtora|fabricante|distribuidora|cooperativa|seguradora|varejista|organiza[cç][aã]o|"
     r"conglomerado|multinacional|trading|locadora|frigor[ií]fico|ind[uú]stria|grupo|sociedade|institui[cç][aã]o financeira|"
     r"transmissora|geradora|produtora de|fornecedora|administradora|gestora|empresas)\b", re.I)
+ESTRANGEIRA = re.compile(r"\b(espanhol|chin[eê]s|chinesa|americana|norte-americana|estadunidense|portugues|portuguesa|francesa|franc[eê]s|"
+                         r"italiana|alem[aã]|japonesa|mexicana|argentina|chilena|holandesa|neerlandesa|brit[aâ]nica|inglesa|"
+                         r"China|Estados Unidos|Espanha|Portugal|Fran[cç]a|It[aá]lia|Alemanha|Jap[aã]o|M[eé]xico|Holanda|Pa[ií]ses Baixos)\b")
 NAO_EMPRESA = re.compile(r"\b(é|foi)\s+(um|uma)\s+(munic[ií]pio|cidade|bairro|distrito|regi[aã]o|atriz|ator|cantor|cantora|"
                          r"pol[ií]tico|jogador|processo|termo|conceito|rio|base de dados|programa|filme|livro|álbum)\b", re.I)
 VAZIAS = {"DE", "DO", "DA", "DOS", "DAS", "E", "EM", "GRUPO", "EMPRESA", "RECUPERACAO", "JUDICIAL"}
@@ -113,11 +116,16 @@ def pontuar(grupo, nome_ref, v):
         return 0
     if not re.search(r"brasil", txt, re.I):
         return 0
-    return 2 if tit == g else 1
+    if ESTRANGEIRA.search(primeira) and not re.search(r"brasileir", primeira, re.I):
+        return 0
+    if tit == g or (len(tit) == len(g) + 1 and tit[:len(g)] == g and tit[-1] in ("BRASIL", "SA", "S", "EMPRESA")):
+        return 3
+    return 2 - min(len(tit) - len(g), 9) / 10      # título com menos palavras extras = mais provável ser o grupo
 
 
 def casa(grupo, nome_ref, v):
     return pontuar(grupo, nome_ref, v) > 0
+
 
 
 def candidatos(q, n=5):
@@ -139,17 +147,15 @@ def candidatos(q, n=5):
 def buscar_wikipedia(grupo, nome_ref):
     termo = re.sub(r"\b(S\.?A\.?|S/A|LTDA\.?|EM RECUPERA[CÇ][AÃ]O JUDICIAL)\b", "", nome_ref or grupo, flags=re.I).strip(" .-")
     base = re.sub(r"\bEM RECUPERACAO JUDICIAL\b", "", grupo).strip()
-    melhor = None
-    for q in (f"{base.title()} empresa", termo):
-        for v in candidatos(q):
+    melhor, nota = None, 0
+    for q in (f"{base.title()} empresa", termo, base.title()):
+        for v in candidatos(q, n=8):
             p = pontuar(base, nome_ref, v)
-            if p == 2:
+            if p == 3:
                 return v
-            if p and not melhor:
-                melhor = v
-        if melhor:
-            return melhor
-    return None
+            if p > nota:
+                melhor, nota = v, p
+    return melhor
 
 
 def atualizar_resumos(con, limite=150, idade_dias=120, tempo_max=None):

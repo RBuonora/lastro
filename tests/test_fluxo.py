@@ -193,7 +193,9 @@ def test_wikipedia_nao_associa_verbete_errado():
              ("LOG", "Varig Log", "A Varig Logística S/A foi uma empresa aérea brasileira."),
              ("CENTRAIS ELETRICAS BRASILEIRAS", "Centrais Elétricas de Santa Catarina", "A CELESC é a maior empresa de energia do estado, no Brasil."),
              ("INVEST", "Banco Invest", "Banco Invest é uma instituição financeira portuguesa."),
-             ("ALL", "All Media Network", "All Media Guide é uma base de dados online dos Estados Unidos.")]
+             ("ALL", "All Media Network", "All Media Guide é uma base de dados online dos Estados Unidos."),
+             ("VIVO", "Vivo (empresa de tecnologia)", "A Vivo Mobile (conhecida como Jovi no Brasil) é uma empresa com sede em Dongguan, Guangdong, China."),
+             ("TELEFONICA", "Telefónica", "Telefónica é uma empresa espanhola de telecomunicações. Atua no Brasil.")]
     bons = [("RUMO", "Rumo Logística", "A Rumo é a maior operadora privada de ferrovias de carga do país, no Brasil."),
             ("LOCALIZA", "Localiza", "Localiza é uma empresa brasileira de aluguel de veículos."),
             ("ENERGISA", "Grupo Energisa", "O Grupo Energisa é uma holding de capital aberto, no Brasil."),
@@ -204,3 +206,12 @@ def test_wikipedia_nao_associa_verbete_errado():
         assert pontuar(g, g, dict(titulo=t, resumo=r)) == 0, g
     for g, t, r in bons:
         assert pontuar(g, g, dict(titulo=t, resumo=r)) > 0, g
+
+
+
+def test_wikipedia_prefere_o_grupo_a_subsidiaria():
+    from lastro.perfis import pontuar
+    grupo = dict(titulo="Cemig", resumo="A Cemig é uma empresa brasileira de energia elétrica.")
+    sub = dict(titulo="Cemig Telecom", resumo="A CEMIG Telecom foi uma concessionária de telecomunicações do Brasil.")
+    assert pontuar("CEMIG", "CEMIG", grupo) > pontuar("CEMIG", "CEMIG", sub) > 0
+    assert pontuar("TIM", "TIM", dict(titulo="TIM Brasil", resumo="TIM Brasil é uma empresa de telefonia do Brasil.")) == 3
