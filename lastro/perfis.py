@@ -92,6 +92,8 @@ ESTRANGEIRA = re.compile(r"\b(espanhol\w*|chin[eê]s\w*|norte-american\w*|americ
                          r"franc[eê]s\w*|italian\w*|alem[aã]\w*|japones\w*|mexican\w*|argentin\w*|chilen\w*|holandes\w*|"
                          r"neerlandes\w*|brit[aâ]nic\w*|ingles[ae]s?|China|Estados Unidos|Espanha|Portugal|Fran[cç]a|It[aá]lia|"
                          r"Alemanha|Jap[aã]o|M[eé]xico|Holanda|Pa[ií]ses Baixos)\b", re.I)
+ARTE = re.compile(r"\b(musical|m[uú]sica|banda|cantor\w*|[aá]lbum|can[cç][aã]o|pagode|rock|samba|teatr\w*|novela|telenovela|"
+                  r"televis[aã]o|emissora|r[aá]dio|filme|s[eé]rie|time de futebol|clube de futebol|escola de samba)\b", re.I)
 NAO_EMPRESA = re.compile(r"\b(é|foi)\s+(um|uma)\s+(munic[ií]pio|cidade|bairro|distrito|regi[aã]o|atriz|ator|cantor|cantora|"
                          r"pol[ií]tico|jogador|processo|termo|conceito|rio|base de dados|programa|filme|livro|álbum)\b", re.I)
 VAZIAS = {"DE", "DO", "DA", "DOS", "DAS", "E", "EM", "GRUPO", "EMPRESA", "RECUPERACAO", "JUDICIAL"}
@@ -106,6 +108,8 @@ def pontuar(grupo, nome_ref, v):
     g = _toks(grupo)[:4]
     if not g:
         return 0
+    if len(g) == 1 and re.search(r"\(\s*" + re.escape(g[0]) + r"\s*\)", _ascii(v["resumo"][:250])) and _sigla_ok(v):
+        return 2.5
     tit = _toks(v["titulo"])
     while tit and tit[0] in ("BANCO", "COMPANHIA", "CIA") and tit[0] not in g:
         tit = tit[1:]
@@ -113,7 +117,7 @@ def pontuar(grupo, nome_ref, v):
         return 0
     txt = v["resumo"][:400]
     primeira = re.split(r"(?<=[.!?])\s", txt, maxsplit=1)[0]
-    if NAO_EMPRESA.search(primeira) or not DEFINE_EMPRESA.search(primeira):
+    if NAO_EMPRESA.search(primeira) or ARTE.search(primeira) or not DEFINE_EMPRESA.search(primeira):
         return 0
     if not re.search(r"brasil", txt, re.I):
         return 0
@@ -124,9 +128,36 @@ def pontuar(grupo, nome_ref, v):
     return 2 - min(len(tit) - len(g), 9) / 10      # título com menos palavras extras = mais provável ser o grupo
 
 
+def _ascii(t):
+    import unicodedata
+    return unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().upper()
+
+
+def _sigla_ok(v):
+    txt = v["resumo"][:400]
+    primeira = re.split(r"(?<=[.!?])\s", txt, maxsplit=1)[0]
+    return (DEFINE_EMPRESA.search(primeira) and not NAO_EMPRESA.search(primeira) and not ARTE.search(primeira)
+            and re.search(r"brasil", txt, re.I) and not (ESTRANGEIRA.search(primeira) and not re.search(r"brasileir", primeira, re.I)))
+
+
 def casa(grupo, nome_ref, v):
     return pontuar(grupo, nome_ref, v) > 0
 
+
+
+def por_titulos(titulos):
+    """Consulta direta por títulos exatos (segue redirecionamentos), numa chamada só."""
+    r = _get(WIKI_API, action="query", format="json", titles="|".join(titulos[:20]), prop="extracts|pageprops",
+             exintro=1, explaintext=1, exlimit=20, ppprop="disambiguation", redirects=1)
+    if r.status_code != 200:
+        return []
+    out = []
+    for p in r.json().get("query", {}).get("pages", {}).values():
+        if "missing" in p or "disambiguation" in (p.get("pageprops") or {}) or not p.get("extract"):
+            continue
+        t = p["title"]
+        out.append(dict(titulo=t, resumo=p["extract"].strip(), url="https://pt.wikipedia.org/wiki/" + t.replace(" ", "_")))
+    return out
 
 
 def candidatos(q, n=5):
@@ -149,7 +180,15 @@ def buscar_wikipedia(grupo, nome_ref):
     termo = re.sub(r"\b(S\.?A\.?|S/A|LTDA\.?|EM RECUPERA[CÇ][AÃ]O JUDICIAL)\b", "", nome_ref or grupo, flags=re.I).strip(" .-")
     base = re.sub(r"\bEM RECUPERACAO JUDICIAL\b", "", grupo).strip()
     melhor, nota = None, 0
-    for q in (f"{base.title()} empresa", termo, base.title()):
+    nome = base.title()
+    diretos = [nome, f"{nome} (empresa)", f"{nome} S.A.", f"{nome} S/A", f"Grupo {nome}", base, f"{base} (empresa)"]
+    for v in por_titulos(diretos):
+        p = pontuar(base, nome_ref, v)
+        if p == 3:
+            return v
+        if p > nota:
+            melhor, nota = v, p
+    for q in (f"{nome} empresa", termo):
         for v in candidatos(q, n=8):
             p = pontuar(base, nome_ref, v)
             if p == 3:

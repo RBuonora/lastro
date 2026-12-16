@@ -195,7 +195,9 @@ def test_wikipedia_nao_associa_verbete_errado():
              ("INVEST", "Banco Invest", "Banco Invest é uma instituição financeira portuguesa."),
              ("ALL", "All Media Network", "All Media Guide é uma base de dados online dos Estados Unidos."),
              ("VIVO", "Vivo (empresa de tecnologia)", "A Vivo Mobile (conhecida como Jovi no Brasil) é uma empresa com sede em Dongguan, Guangdong, China."),
-             ("TELEFONICA", "Telefónica", "Telefónica é uma empresa espanhola de telecomunicações. Atua no Brasil.")]
+             ("TELEFONICA", "Telefónica", "Telefónica é uma empresa espanhola de telecomunicações. Atua no Brasil."),
+             ("RUMO", "Grupo Rumo", "O Grupo Rumo é um grupo musical brasileiro surgido em 1974."),
+             ("TOP", "Top TV", "TOP TV é uma rede de televisão aberta comercial brasileira.")]
     bons = [("RUMO", "Rumo Logística", "A Rumo é a maior operadora privada de ferrovias de carga do país, no Brasil."),
             ("LOCALIZA", "Localiza", "Localiza é uma empresa brasileira de aluguel de veículos."),
             ("ENERGISA", "Grupo Energisa", "O Grupo Energisa é uma holding de capital aberto, no Brasil."),
@@ -215,3 +217,12 @@ def test_wikipedia_prefere_o_grupo_a_subsidiaria():
     sub = dict(titulo="Cemig Telecom", resumo="A CEMIG Telecom foi uma concessionária de telecomunicações do Brasil.")
     assert pontuar("CEMIG", "CEMIG", grupo) > pontuar("CEMIG", "CEMIG", sub) > 0
     assert pontuar("TIM", "TIM", dict(titulo="TIM Brasil", resumo="TIM Brasil é uma empresa de telefonia do Brasil.")) == 3
+
+
+
+def test_wikipedia_aceita_sigla_entre_parenteses():
+    from lastro.perfis import pontuar
+    v = dict(titulo="Companhia Energética de Minas Gerais",
+             resumo="A Companhia Energética de Minas Gerais (Cemig) é uma empresa brasileira de energia elétrica.")
+    sub = dict(titulo="Cemig Telecom", resumo="A CEMIG Telecom foi uma concessionária de telecomunicações do Brasil.")
+    assert pontuar("CEMIG", "CEMIG", v) > pontuar("CEMIG", "CEMIG", sub) > 0
