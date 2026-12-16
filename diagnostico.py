@@ -27,7 +27,7 @@ if "--perfis" in sys.argv:
         (SELECT COUNT(*) FROM grupo_perfil WHERE resumo_data IS NOT NULL) AS wiki_consultados,
         (SELECT COUNT(DISTINCT grupo) FROM entidades) AS grupos""")[0])
     print("### Últimos verbetes associados (grupo -> verbete)")
-    for r in q("SELECT grupo, resumo_titulo, SUBSTR(resumo,1,90) AS ini FROM grupo_perfil WHERE resumo IS NOT NULL ORDER BY resumo_data DESC, grupo LIMIT 40"):
+    for r in q("SELECT grupo, resumo_titulo, SUBSTR(resumo,1,110) AS ini FROM grupo_perfil WHERE resumo IS NOT NULL ORDER BY grupo LIMIT 200"):
         print(f"   {r['grupo'][:34]:<36}-> {r['resumo_titulo'][:30]:<32}| {r['ini']}")
     print("### Cobertura por volume:", q("""SELECT ROUND(CAST(SUM(CASE WHEN p.cnae IS NOT NULL THEN e.vol ELSE 0 END)/SUM(e.vol)*100 AS NUMERIC),1) AS pct_vol_com_setor
         FROM entidades e LEFT JOIN grupo_perfil p ON p.grupo = e.grupo""")[0])
