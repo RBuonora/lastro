@@ -88,9 +88,10 @@ DEFINE_EMPRESA = re.compile(
     r"operadora|incorporadora|construtora|fabricante|distribuidora|cooperativa|seguradora|varejista|organiza[cç][aã]o|"
     r"conglomerado|multinacional|trading|locadora|frigor[ií]fico|ind[uú]stria|grupo|sociedade|institui[cç][aã]o financeira|"
     r"transmissora|geradora|produtora de|fornecedora|administradora|gestora|empresas)\b", re.I)
-ESTRANGEIRA = re.compile(r"\b(espanhol|chin[eê]s|chinesa|americana|norte-americana|estadunidense|portugues|portuguesa|francesa|franc[eê]s|"
-                         r"italiana|alem[aã]|japonesa|mexicana|argentina|chilena|holandesa|neerlandesa|brit[aâ]nica|inglesa|"
-                         r"China|Estados Unidos|Espanha|Portugal|Fran[cç]a|It[aá]lia|Alemanha|Jap[aã]o|M[eé]xico|Holanda|Pa[ií]ses Baixos)\b")
+ESTRANGEIRA = re.compile(r"\b(espanhol\w*|chin[eê]s\w*|norte-american\w*|american[ao]s?|estadunidense\w*|portugu[eê]s\w*|"
+                         r"franc[eê]s\w*|italian\w*|alem[aã]\w*|japones\w*|mexican\w*|argentin\w*|chilen\w*|holandes\w*|"
+                         r"neerlandes\w*|brit[aâ]nic\w*|ingles[ae]s?|China|Estados Unidos|Espanha|Portugal|Fran[cç]a|It[aá]lia|"
+                         r"Alemanha|Jap[aã]o|M[eé]xico|Holanda|Pa[ií]ses Baixos)\b", re.I)
 NAO_EMPRESA = re.compile(r"\b(é|foi)\s+(um|uma)\s+(munic[ií]pio|cidade|bairro|distrito|regi[aã]o|atriz|ator|cantor|cantora|"
                          r"pol[ií]tico|jogador|processo|termo|conceito|rio|base de dados|programa|filme|livro|álbum)\b", re.I)
 VAZIAS = {"DE", "DO", "DA", "DOS", "DAS", "E", "EM", "GRUPO", "EMPRESA", "RECUPERACAO", "JUDICIAL"}
