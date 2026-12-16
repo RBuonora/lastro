@@ -183,3 +183,24 @@ def test_api_roda_so_com_dependencias_da_vercel():
     """)
     r = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True)
     assert r.returncode == 0 and "ok" in r.stdout, r.stderr[-800:]
+
+
+def test_wikipedia_nao_associa_verbete_errado():
+    from lastro.perfis import pontuar
+    ruins = [("RAIA", "Claudia Raia", "Maria Claudia Motta Raia é uma atriz, bailarina e produtora teatral brasileira."),
+             ("COCAL", "Cocal do Sul", "Cocal do Sul é um município brasileiro do Estado de Santa Catarina."),
+             ("OI EM RECUPERACAO JUDICIAL", "Recuperação judicial", "No Brasil, a recuperação judicial é um processo pelo qual um empresário..."),
+             ("LOG", "Varig Log", "A Varig Logística S/A foi uma empresa aérea brasileira."),
+             ("CENTRAIS ELETRICAS BRASILEIRAS", "Centrais Elétricas de Santa Catarina", "A CELESC é a maior empresa de energia do estado, no Brasil."),
+             ("INVEST", "Banco Invest", "Banco Invest é uma instituição financeira portuguesa."),
+             ("ALL", "All Media Network", "All Media Guide é uma base de dados online dos Estados Unidos.")]
+    bons = [("RUMO", "Rumo Logística", "A Rumo é a maior operadora privada de ferrovias de carga do país, no Brasil."),
+            ("LOCALIZA", "Localiza", "Localiza é uma empresa brasileira de aluguel de veículos."),
+            ("ENERGISA", "Grupo Energisa", "O Grupo Energisa é uma holding de capital aberto, no Brasil."),
+            ("BRADESCO", "Bradesco", "Bradesco é um banco brasileiro."),
+            ("SANEAMENTO BASICO ESTADO SAO PAULO", "Companhia de Saneamento Básico do Estado de São Paulo",
+             "A Companhia de Saneamento Básico do Estado de São Paulo (Sabesp) é uma empresa brasileira de saneamento.")]
+    for g, t, r in ruins:
+        assert pontuar(g, g, dict(titulo=t, resumo=r)) == 0, g
+    for g, t, r in bons:
+        assert pontuar(g, g, dict(titulo=t, resumo=r)) > 0, g

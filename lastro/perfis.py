@@ -83,11 +83,41 @@ def verbete(titulo):
     return dict(titulo=j.get("title"), resumo=j["extract"], url=j.get("content_urls", {}).get("desktop", {}).get("page"))
 
 
+DEFINE_EMPRESA = re.compile(
+    r"\b(é|foi|era|são)\s+(uma?|o|a|os|as)\s+(\S+\s+){0,2}?(empresa|companhia|banco|holding|rede|concession[aá]ria|"
+    r"operadora|incorporadora|construtora|fabricante|distribuidora|cooperativa|seguradora|varejista|organiza[cç][aã]o|"
+    r"conglomerado|multinacional|trading|locadora|frigor[ií]fico|ind[uú]stria|grupo|sociedade|institui[cç][aã]o financeira|"
+    r"transmissora|geradora|produtora de|fornecedora|administradora|gestora|empresas)\b", re.I)
+NAO_EMPRESA = re.compile(r"\b(é|foi)\s+(um|uma)\s+(munic[ií]pio|cidade|bairro|distrito|regi[aã]o|atriz|ator|cantor|cantora|"
+                         r"pol[ií]tico|jogador|processo|termo|conceito|rio|base de dados|programa|filme|livro|álbum)\b", re.I)
+VAZIAS = {"DE", "DO", "DA", "DOS", "DAS", "E", "EM", "GRUPO", "EMPRESA", "RECUPERACAO", "JUDICIAL"}
+
+
+def _toks(txt):
+    return [t for t in norm_nome(re.sub(r"\(.*?\)", " ", txt)).split() if t not in VAZIAS]
+
+
+def pontuar(grupo, nome_ref, v):
+    """0 = não serve; 2 = título idêntico ao grupo; 1 = serve."""
+    g = _toks(grupo)[:4]
+    if not g:
+        return 0
+    tit = _toks(v["titulo"])
+    while tit and tit[0] in ("BANCO", "COMPANHIA", "CIA") and tit[0] not in g:
+        tit = tit[1:]
+    if not tit or tit[0] != g[0] or not all(t in tit for t in g):
+        return 0
+    txt = v["resumo"][:400]
+    primeira = re.split(r"(?<=[.!?])\s", txt, maxsplit=1)[0]
+    if NAO_EMPRESA.search(primeira) or not DEFINE_EMPRESA.search(primeira):
+        return 0
+    if not re.search(r"brasil", txt, re.I):
+        return 0
+    return 2 if tit == g else 1
+
+
 def casa(grupo, nome_ref, v):
-    """O verbete é da empresa? Título contém a palavra do grupo e o texto fala de empresa."""
-    tit = set(norm_nome(v["titulo"]).split())
-    toks = [t for t in grupo.split() if len(t) > 2][:2] or grupo.split()[:1]
-    return all(t in tit for t in toks) and bool(PALAVRAS_EMPRESA.search(v["resumo"][:400]))
+    return pontuar(grupo, nome_ref, v) > 0
 
 
 def candidatos(q, n=5):
@@ -107,11 +137,18 @@ def candidatos(q, n=5):
 
 
 def buscar_wikipedia(grupo, nome_ref):
-    termo = re.sub(r"\b(S\.?A\.?|S/A|LTDA\.?)\b", "", nome_ref or grupo, flags=re.I).strip(" .-")
-    for q in (f"{grupo.title()} empresa", termo):
+    termo = re.sub(r"\b(S\.?A\.?|S/A|LTDA\.?|EM RECUPERA[CÇ][AÃ]O JUDICIAL)\b", "", nome_ref or grupo, flags=re.I).strip(" .-")
+    base = re.sub(r"\bEM RECUPERACAO JUDICIAL\b", "", grupo).strip()
+    melhor = None
+    for q in (f"{base.title()} empresa", termo):
         for v in candidatos(q):
-            if casa(grupo, nome_ref, v):
+            p = pontuar(base, nome_ref, v)
+            if p == 2:
                 return v
+            if p and not melhor:
+                melhor = v
+        if melhor:
+            return melhor
     return None
 
 

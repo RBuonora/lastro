@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       minutos: { description: "Tempo máximo (min)", default: "40" }
+      refazer: { description: "Apagar associações e refazer do zero", type: boolean, default: false }
 
 jobs:
   wiki:
@@ -19,6 +20,7 @@ jobs:
       - env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           MIN: ${{ inputs.minutos }}
+          REFAZER: ${{ inputs.refazer }}
         run: |
           python - <<'PY'
           import os
@@ -26,6 +28,9 @@ jobs:
           from lastro.db import conectar
           m = int(os.environ.get("MIN") or 40)
           con = conectar(ddl=False)
+          if os.environ.get("REFAZER") == "true":
+              con.execute("UPDATE grupo_perfil SET resumo=NULL, resumo_titulo=NULL, resumo_url=NULL, resumo_data=NULL")
+              con.commit(); print("associações apagadas; refazendo")
           f, a = perfis.atualizar_resumos(con, limite=5000, tempo_max=m * 60)
           print(f"wikipédia: {f} grupos consultados, {a} com verbete")
           PY
